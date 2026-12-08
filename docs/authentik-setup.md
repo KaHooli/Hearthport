@@ -1,17 +1,51 @@
-# Setting up Authentik by hand
+# Setting up Authentik
 
 Hearthport signs users in through an OAuth2/OpenID provider in Authentik, and
-asks Authentik's API which applications each user may open. This guide creates
-the same objects that **Set up with Authentik** will create automatically
-(PLAN.md §4.2.1). Do it once, then fill in **Admin → Authentication** in
-Hearthport.
+asks Authentik's API which applications each user may open. There are three
+ways to create what it needs. All three end in a **draft** on
+**Admin → Authentication**, which you then test and confirm.
 
 Before you start, set `HEARTHPORT_BASE_URL` to Hearthport's public address
-(for example `https://home.example.com`) and restart it. The redirect URI
-below depends on it, and Admin → Authentication shows the exact values.
+(for example `https://home.example.com`) and restart it. The provider's
+redirect URI depends on it.
 
-Names below are suggestions; anything works as long as Hearthport's settings
-match.
+## Option A: Set up with Authentik (recommended)
+
+1. In Authentik, as a superuser, open *Directory → Tokens and App passwords*
+   and create a token with **intent API** and a short expiry (an hour is plenty).
+2. In Hearthport, open **Admin → Authentication → Set up with Authentik**, and
+   enter Authentik's address and the token. Optionally enter your own
+   Authentik username, so you're added to `hearthport-admins`, and the
+   existing groups that may use Hearthport (otherwise `hearthport-users` is
+   created).
+3. Hearthport creates or updates the signing key, the `ak_pk` scope mapping,
+   the provider, the application, the groups and their bindings, and the
+   discovery account with its token and role. Each step is shown with ✓ or ✗.
+   The token is used for this run only and never stored.
+4. Delete the token in Authentik.
+
+Running it again is safe: objects are found by name and updated in place, and
+the client secret and discovery token are kept. If a step fails, what was done
+before it stays, and the next run continues from there.
+
+## Option B: Blueprint (no token handed over)
+
+1. In Hearthport, open **Admin → Authentication → Download a blueprint**,
+   enter Authentik's address, and download `hearthport-authentik.yaml`.
+   Hearthport generates the client secret and discovery token, writes them into
+   the file, and saves them in the draft at the same moment.
+2. In Authentik, import it under *Customization → Blueprints*, or copy it into
+   the worker's `blueprints/custom/` folder.
+3. **Delete the file**: it contains the secrets. Downloading it again replaces
+   the secrets in the draft, so import the newest one.
+
+The blueprint signs tokens with Authentik's built-in self-signed certificate,
+because a blueprint can't generate a key.
+
+## Option C: By hand
+
+The rest of this guide creates the same objects by hand. Names below are
+suggestions; anything works as long as Hearthport's settings match.
 
 ## 1. Scope mapping for `ak_pk` (recommended)
 
@@ -37,8 +71,8 @@ which needs `authentik_core.view_user` (step 5).
 | Name | `hearthport` |
 | Authorization flow | `default-provider-authorization-implicit-consent` |
 | Client type | Confidential |
-| Redirect URIs | `{BASE_URL}/auth/oidc/callback`, matching mode **Strict** |
-| Post-logout redirect | `{BASE_URL}/login?signed_out=1` (if your version offers it) |
+| Redirect URIs | `{BASE_URL}/auth/oidc/callback`, matching mode **Strict**, type **Authorization** |
+| | `{BASE_URL}/login?signed_out=1`, matching mode **Strict**, type **Logout** (where people land after signing out) |
 | Signing key | any certificate, e.g. a new `hearthport` one |
 | Advanced → Scopes | `openid`, `profile`, `email` and `Hearthport: ak_pk` |
 | Advanced → Subject mode | Based on the User's UUID |
@@ -93,7 +127,7 @@ Hearthport lists each user's applications with a service account.
 
 ## 6. Fill in Hearthport
 
-Sign in as `admin` and open **Admin → Authentication**:
+Sign in as `admin` and open **Admin → Authentication → Set up by hand**:
 
 | Field | Value |
 |---|---|
@@ -105,13 +139,14 @@ Sign in as `admin` and open **Admin → Authentication**:
 | Service-account API token | the key from step 5 |
 | Hearthport's application slug | `hearthport` |
 
-Then:
+Then **Save as draft**. Nothing changes for users yet.
 
-1. **Save as draft.** Nothing changes for users yet.
-2. **Run the test.** You sign in through Authentik with the draft. The test
+## Test and confirm (all options)
+
+1. **Run the test.** You sign in through Authentik with the draft. The test
    passes when your ID token verifies, you're in an admin group, and the
    discovery token can list your apps, including Hearthport itself.
-3. **Confirm.** From now on the sign-in page offers only "Sign in with
+2. **Confirm.** From now on the sign-in page offers only "Sign in with
    Authentik". Existing sessions stay valid until they expire.
 
 ## Break-glass access

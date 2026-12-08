@@ -93,6 +93,8 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/branding", s.saveBranding)
 			r.Get("/auth", s.authPage)
 			r.Post("/auth", s.saveAuth)
+			r.Post("/auth/setup", s.runSetup)
+			r.Post("/auth/blueprint", s.downloadBlueprint)
 			r.Post("/auth/test", s.startTest)
 			r.Post("/auth/confirm", s.confirmAuth)
 			r.Post("/auth/discard", s.discardAuth)

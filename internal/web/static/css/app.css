@@ -187,3 +187,8 @@ ul.checks li { padding-left: 1.6rem; position: relative; }
 ul.checks li::before { position: absolute; left: 0; font-weight: 700; }
 ul.checks li.ok::before { content: "✓"; color: var(--sea-glass); }
 ul.checks li.fail::before { content: "✗"; color: var(--error); }
+
+details.method { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: .75rem 1rem; margin-bottom: 1rem; }
+details.method > summary { cursor: pointer; font-weight: 700; padding: .25rem 0; }
+details.method[open] > summary { margin-bottom: .75rem; }
+.badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: .1rem .5rem; border-radius: 999px; background: var(--accent-fill); color: var(--on-accent); vertical-align: middle; }

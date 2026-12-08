@@ -253,7 +253,7 @@ Login-method truth table:
 - ID token is verified (issuer, audience, expiry, nonce, signature via JWKS).
 - Roles: `admin` if any configured admin group is in the `groups` claim, otherwise `user`. Roles are re-evaluated on every login and never stored permanently.
 - Session stores: subject, username, display name, email, groups, role, and the Authentik user `pk`. User access/refresh tokens are not kept after login.
-- **Logout**: destroys the local session, then redirects to Authentik's `end_session_endpoint` with `id_token_hint` and `post_logout_redirect_uri`.
+- **Logout**: destroys the local session, then redirects to Authentik's `end_session_endpoint` with `id_token_hint` and `post_logout_redirect_uri`. Authentik (2026.8) honours that URI only when it is registered on the provider as a redirect URI of type `logout`; setup and the blueprint register `{BASE_URL}/login?signed_out=1` that way, and the CI Authentik test checks the user lands back there.
 - Optional (v1.1): back-channel logout endpoint.
 
 ### 4.5 Who can sign in
@@ -845,7 +845,7 @@ Dockerfile, Makefile, .github/workflows/
 - Base layout/templates, login page with static branding.
 - Dockerfile and compose files (SQLite and PostgreSQL); CI (lint with `golangci-lint`, `go test`, image build). Store tests run against SQLite and against PostgreSQL 14 (oldest supported) and 18 (the project owner's deployment) as service containers.
 
-**Phase 2: Admin & OIDC** (in two PRs: 2a is the admin area, branding, manual setup with Test & confirm, OIDC sign-in with the §4.5 check, and RP logout; 2b is "Set up with Authentik", the blueprint and the CI Authentik test)
+**Phase 2: Admin & OIDC (done, KaHooli/Hearthport#6 and KaHooli/Hearthport#7)** (in two PRs: 2a is the admin area, branding, manual setup with Test & confirm, OIDC sign-in with the §4.5 check, and RP logout; 2b is "Set up with Authentik", the blueprint and the CI Authentik test)
 - Admin area; branding editor (title, logo, Markdown message sanitized with `bluemonday`).
 - OIDC config draft/test/confirm lifecycle; encrypted secrets.
 - Login-method policy + `HEARTHPORT_ENABLE_LOCAL_LOGIN` override; RP-initiated logout.
