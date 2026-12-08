@@ -26,10 +26,13 @@ func safeReturnTo(p string) string {
 	return p
 }
 
-// methods are the login methods on offer. Phase 1 has no OIDC, so OIDC is
-// never confirmed; Phase 2 reads the confirmed config here.
-func (s *Server) methods() auth.LoginMethods {
-	return auth.Methods(false, s.Config.EnableLocalLogin)
+// methods are the login methods on offer (§4.3), from the confirmed config.
+func (s *Server) methods(r *http.Request) (auth.LoginMethods, error) {
+	ok, err := s.OIDC.Confirmed(r.Context())
+	if err != nil {
+		return auth.LoginMethods{}, err
+	}
+	return auth.Methods(ok, s.Config.EnableLocalLogin), nil
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
@@ -37,7 +40,12 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	data := map[string]any{"Title": "Sign in", "Methods": s.methods(), "ReturnTo": safeReturnTo(r.URL.Query().Get("return_to"))}
+	m, err := s.methods(r)
+	if err != nil {
+		s.dbError(w, r, err)
+		return
+	}
+	data := map[string]any{"Title": "Sign in", "Methods": m, "ReturnTo": safeReturnTo(r.URL.Query().Get("return_to"))}
 	if r.URL.Query().Get("signed_out") == "1" {
 		data["Notice"] = "You have signed out."
 	}
@@ -58,7 +66,12 @@ func (s *Server) auditLog(r *http.Request, actor, action string, detail map[stri
 // localLogin handles POST /auth/local. It is a 404 whenever local login is
 // off, so the server enforces §4.3 rather than just hiding the form.
 func (s *Server) localLogin(w http.ResponseWriter, r *http.Request) {
-	if !s.methods().Local {
+	m, err := s.methods(r)
+	if err != nil {
+		s.dbError(w, r, err)
+		return
+	}
+	if !m.Local {
 		s.errorPage(w, r, http.StatusNotFound, "")
 		return
 	}
@@ -68,7 +81,7 @@ func (s *Server) localLogin(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r, s.Config.TrustedProxies).String()
 	keys := []string{"ip:" + ip, "user:" + strings.ToLower(username)}
 	fail := func(status int, msg string) {
-		s.render(w, r, status, "login", map[string]any{"Title": "Sign in", "Methods": s.methods(),
+		s.render(w, r, status, "login", map[string]any{"Title": "Sign in", "Methods": m,
 			"Error": msg, "Username": username, "ReturnTo": returnTo})
 	}
 
@@ -111,17 +124,25 @@ func (s *Server) localLogin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, returnTo, http.StatusSeeOther)
 }
 
+// logout ends the local session, then for OIDC sessions sends the browser
+// to Authentik's end_session_endpoint (RP-initiated logout, §4.4).
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r)
+	target := "/login?signed_out=1"
+	if sess != nil && sess.Kind == store.SessionOIDC {
+		if u := s.OIDC.EndSessionURL(r.Context(), sess.Data.IDToken); u != "" {
+			target = u
+		}
+	}
 	if err := s.Sessions.Destroy(r.Context(), w, sess); err != nil {
 		s.Log.Error("deleting session", "err", err)
 	}
 	if sess != nil {
-		s.auditLog(r, sess.Kind+":"+sess.Subject, "logout", nil)
+		s.auditLog(r, actor(sess), "logout", nil)
 	}
 	// Clear-Site-Data keeps nothing personal on a shared device (§5.4).
 	w.Header().Set("Clear-Site-Data", `"cache", "storage"`)
-	http.Redirect(w, r, "/login?signed_out=1", http.StatusSeeOther)
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {

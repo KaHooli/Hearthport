@@ -838,14 +838,14 @@ Dockerfile, Makefile, .github/workflows/
   - ~~Plex per-user sharing~~: confirmed on the target server via plex.tv and Tautulli via plex.tv and Tautulli
   - Sonarr and Radarr calendar APIs (probe checks added for §5.5; the dev stack starts them with empty libraries)
 
-**Phase 1: Skeleton & bootstrap**
+**Phase 1: Skeleton & bootstrap (done, KaHooli/Hearthport#5)**
 - Go module, config, structured logging, `/healthz` and `/readyz`.
 - Store interface with SQLite and PostgreSQL implementations and migrations; startup retry, advisory lock and secret-key check (§7.1).
 - Bootstrap admin: password regenerated and printed on every boot until changed, forced password change on first login, local login, sessions, CSRF, logout.
 - Base layout/templates, login page with static branding.
 - Dockerfile and compose files (SQLite and PostgreSQL); CI (lint with `golangci-lint`, `go test`, image build). Store tests run against SQLite and against PostgreSQL 14 (oldest supported) and 18 (the project owner's deployment) as service containers.
 
-**Phase 2: Admin & OIDC**
+**Phase 2: Admin & OIDC** (in two PRs: 2a is the admin area, branding, manual setup with Test & confirm, OIDC sign-in with the §4.5 check, and RP logout; 2b is "Set up with Authentik", the blueprint and the CI Authentik test)
 - Admin area; branding editor (title, logo, Markdown message sanitized with `bluemonday`).
 - OIDC config draft/test/confirm lifecycle; encrypted secrets.
 - Login-method policy + `HEARTHPORT_ENABLE_LOCAL_LOGIN` override; RP-initiated logout.

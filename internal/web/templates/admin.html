@@ -1,0 +1,18 @@
+{{template "head" .}}
+{{template "topbar" .}}
+<main id="main" class="page">
+  {{template "adminnav" .}}
+  <h2>Status</h2>
+  {{if not .BaseURL}}<div class="alert alert-error" role="alert"><strong>HEARTHPORT_BASE_URL is not set.</strong> Set it to Hearthport's public address; signing in with Authentik needs it.</div>{{end}}
+  <dl class="facts">
+    <dt>Sign-in with Authentik</dt>
+    <dd>{{if .Confirmed}}on (confirmed {{fmtTime .Confirmed.ConfirmedAt}} by {{.Confirmed.ConfirmedBy}}){{else}}off{{end}}{{if .Draft}}; an unconfirmed draft is waiting. <a href="/admin/auth">Review it</a>{{end}}</dd>
+    <dt>Local sign-in</dt>
+    <dd>{{if not .Confirmed}}on (until Authentik is confirmed){{else if .Override}}on: HEARTHPORT_ENABLE_LOCAL_LOGIN is set{{else}}off{{end}}</dd>
+    {{if .Confirmed}}<dt>Authentik</dt>
+    <dd><ul class="checks">{{range .Reach}}<li class="{{if .OK}}ok{{else}}fail{{end}}"><span class="visually-hidden">{{if .OK}}OK:{{else}}Problem:{{end}}</span>{{.Detail}}</li>{{end}}</ul></dd>{{end}}
+    <dt>Version</dt><dd>{{if .Version}}{{.Version}}{{else}}development build{{end}}</dd>
+    <dt>Database</dt><dd>{{.Database}}</dd>
+  </dl>
+</main>
+{{template "foot" .}}

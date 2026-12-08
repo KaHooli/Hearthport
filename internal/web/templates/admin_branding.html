@@ -1,0 +1,36 @@
+{{template "head" .}}
+{{template "topbar" .}}
+<main id="main" class="page">
+  {{template "adminnav" .}}
+  <h2>Branding</h2>
+  {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+  {{if .Notice}}<div class="alert alert-ok" role="status">{{.Notice}}</div>{{end}}
+  <form method="post" action="/admin/branding" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Title
+      <input type="text" name="title" value="{{.B.Title}}" maxlength="60" placeholder="Hearthport">
+      <span class="hint">Shown on the sign-in page, the top bar and the browser tab.</span>
+    </label>
+    <label>Logo
+      <input type="file" name="logo" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml">
+      <span class="hint">PNG, JPEG, GIF, WebP or SVG, at most 512 KB. Leave empty to keep the current one.</span>
+    </label>
+    {{if .B.LogoID}}<div class="logo-preview"><img class="logo-custom" src="/branding/logo/{{.B.LogoID}}" alt="Current logo">
+      <label class="inline"><input type="checkbox" name="remove_logo" value="1"> Remove the logo</label></div>{{end}}
+    <label>Sign-in page message
+      <textarea name="message" rows="6" maxlength="4000">{{.B.MessageMD}}</textarea>
+      <span class="hint">Markdown: **bold**, _italic_, [links](https://example.com), lists. HTML is removed.</span>
+    </label>
+    <label>Footer links
+      <textarea name="footer_links" rows="3" placeholder="Help | https://example.com/help">{{.Links}}</textarea>
+      <span class="hint">One per line, as <code>Label | https://address</code>. At most 8.</span>
+    </label>
+    <fieldset>
+      <legend>Accent colour</legend>
+      <label class="inline"><input type="color" name="theme_color" value="{{if .B.ThemeColor}}{{.B.ThemeColor}}{{else}}#eab377{{end}}"> Buttons and highlights</label>
+      <label class="inline"><input type="checkbox" name="theme_default" value="1"{{if not .B.ThemeColor}} checked{{end}}> Use Hearthport's ember</label>
+    </fieldset>
+    <button type="submit" class="button-primary">Save</button>
+  </form>
+</main>
+{{template "foot" .}}

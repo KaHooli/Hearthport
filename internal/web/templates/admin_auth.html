@@ -1,0 +1,99 @@
+{{template "head" .}}
+{{template "topbar" .}}
+<main id="main" class="page">
+  {{template "adminnav" .}}
+  <h2>Authentication</h2>
+  {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+  {{if .Notice}}<div class="alert alert-ok" role="status">{{.Notice}}</div>{{end}}
+  {{if not .HasBaseURL}}<div class="alert alert-error" role="alert"><strong>HEARTHPORT_BASE_URL is not set.</strong> Set it to Hearthport's public address and restart; the redirect URI depends on it.</div>{{end}}
+
+  <dl class="facts">
+    <dt>State</dt>
+    <dd>{{if .Confirmed}}Confirmed: users sign in with Authentik{{if .Override}}; local sign-in also on (HEARTHPORT_ENABLE_LOCAL_LOGIN){{end}}.{{else}}Not confirmed: only local sign-in works.{{end}}
+      {{if .Draft}}A draft is saved{{if .Confirmed}} and will replace the confirmed settings once confirmed{{end}}.{{end}}</dd>
+    {{if .HasBaseURL}}<dt>Redirect URI</dt><dd><code>{{.RedirectURI}}</code><br><span class="hint">Add it to the provider with strict matching.</span></dd>
+    <dt>Post-logout URI</dt><dd><code>{{.LogoutURI}}</code></dd>{{end}}
+  </dl>
+
+  <h3>Settings</h3>
+  <p class="hint">Fill these in from the OAuth2/OpenID provider and application you created in Authentik. See <code>docs/authentik-setup.md</code> for each object.</p>
+  <form method="post" action="/admin/auth">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Issuer URL
+      <input type="text" name="issuer" value="{{.Form.Issuer}}" placeholder="https://auth.example.com/application/o/hearthport/" required spellcheck="false">
+    </label>
+    <label>Client ID
+      <input type="text" name="client_id" value="{{.Form.ClientID}}" required spellcheck="false" autocomplete="off">
+    </label>
+    <label>Client secret
+      <input type="password" name="client_secret" autocomplete="new-password" {{if .Form.HasSecret}}placeholder="stored; leave empty to keep it"{{else}}required{{end}}>
+    </label>
+    <label>Scopes
+      <input type="text" name="scopes" value="{{.Form.Scopes}}" spellcheck="false">
+      <span class="hint"><code>profile</code> carries groups; <code>hearthport</code> carries the <code>ak_pk</code> claim.</span>
+    </label>
+    <label>Admin groups
+      <input type="text" name="admin_groups" value="{{.Form.AdminGroups}}" required spellcheck="false">
+      <span class="hint">Authentik groups whose members are Hearthport admins, separated by commas.</span>
+    </label>
+    <fieldset>
+      <legend>Claims</legend>
+      <div class="grid2">
+        <label>Username <input type="text" name="claim_username" value="{{.Form.ClaimUsername}}" spellcheck="false"></label>
+        <label>Display name <input type="text" name="claim_name" value="{{.Form.ClaimName}}" spellcheck="false"></label>
+        <label>Email <input type="text" name="claim_email" value="{{.Form.ClaimEmail}}" spellcheck="false"></label>
+        <label>Groups <input type="text" name="claim_groups" value="{{.Form.ClaimGroups}}" spellcheck="false"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Authentik API (app discovery)</legend>
+      <label>Authentik address
+        <input type="text" name="ak_base_url" value="{{.Form.AKBaseURL}}" placeholder="the issuer's address" spellcheck="false">
+      </label>
+      <label>Service-account API token
+        <input type="password" name="ak_token" autocomplete="new-password" {{if .Form.HasAKToken}}placeholder="stored; leave empty to keep it"{{else}}required{{end}}>
+        <span class="hint">An API-intent token for the discovery service account, with <code>view_user_applications</code>.</span>
+      </label>
+      <label>Hearthport's application slug
+        <input type="text" name="ak_app_slug" value="{{.Form.AKAppSlug}}" required spellcheck="false">
+      </label>
+    </fieldset>
+    <button type="submit" class="button-primary">Save as draft</button>
+  </form>
+
+  {{if .Draft}}
+  <h3 id="test">Test &amp; confirm</h3>
+  <p>The test signs you in with the draft settings. It passes when you are in an admin group and the API token can see your apps, including Hearthport itself.</p>
+  {{with .Test}}
+    {{if .Error}}<div class="alert alert-error" role="alert"><strong>The last test failed ({{fmtTime .At}}).</strong> {{.Error}}</div>
+    {{else}}
+    <div class="alert {{if .Passed}}alert-ok{{else}}alert-error{{end}}" role="status"><strong>{{if .Passed}}The last test passed{{else}}The last test failed{{end}} ({{fmtTime .At}}, {{.By}}).</strong></div>
+    <ul class="checks">{{range .Checks}}<li class="{{if .OK}}ok{{else}}fail{{end}}"><span class="visually-hidden">{{if .OK}}Passed:{{else}}Failed:{{end}}</span>{{.Name}}{{if .Detail}}: {{.Detail}}{{end}}</li>{{end}}</ul>
+    <dl class="facts">
+      <dt>Signed in as</dt><dd>{{.Identity.Username}}{{if .Identity.Email}} ({{.Identity.Email}}){{end}}</dd>
+      <dt>Role</dt><dd>{{.Role}}</dd>
+      <dt>Groups</dt><dd>{{range $i, $g := .Identity.Groups}}{{if $i}}, {{end}}{{$g}}{{else}}none{{end}}</dd>
+      <dt>Apps found</dt><dd>{{.AppCount}}</dd>
+      <dt>Claims received</dt><dd>{{range $i, $c := .ClaimNames}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}</dd>
+    </dl>
+    {{end}}
+  {{end}}
+  <div class="actions">
+    <form method="post" action="/admin/auth/test">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="button-primary"{{if not .HasBaseURL}} disabled{{end}}>Run the test</button>
+    </form>
+    {{if .Draft.TestedAt}}
+    <form method="post" action="/admin/auth/confirm">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="button-primary">Confirm and switch to Authentik</button>
+    </form>
+    {{end}}
+    <form method="post" action="/admin/auth/discard">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="button-link">Discard the draft</button>
+    </form>
+  </div>
+  {{end}}
+</main>
+{{template "foot" .}}

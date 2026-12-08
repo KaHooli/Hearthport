@@ -31,6 +31,28 @@ type Meta struct {
 	Value string
 }
 
+type OidcConfig struct {
+	ID              int64
+	State           string
+	IssuerUrl       string
+	ClientID        string
+	ClientSecretEnc []byte
+	Scopes          string
+	ClaimMapJson    string
+	AdminGroupsJson string
+	AkBaseUrl       string
+	AkTokenEnc      []byte
+	AkAppSlug       string
+	TestResultJson  string
+	TestedAt        sql.NullInt64
+	TestedBy        string
+	ConfirmedAt     sql.NullInt64
+	ConfirmedBy     string
+	CreatedBy       string
+	CreatedAt       int64
+	UpdatedAt       int64
+}
+
 type Session struct {
 	ID         string
 	UserKind   string
@@ -45,4 +67,24 @@ type Setting struct {
 	Key       string
 	ValueJson string
 	UpdatedAt int64
+}
+
+type Upload struct {
+	ID          int64
+	Kind        string
+	ContentType string
+	Bytes       []byte
+	Sha256      string
+	CreatedAt   int64
+}
+
+type User struct {
+	Sub         string
+	Username    string
+	DisplayName string
+	Email       string
+	AkPk        sql.NullInt64
+	GroupsJson  string
+	LastLoginAt int64
+	CreatedAt   int64
 }

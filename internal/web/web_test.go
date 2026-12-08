@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kahooli/hearthport/internal/auth"
 	"github.com/kahooli/hearthport/internal/config"
@@ -30,6 +31,11 @@ type harness struct {
 	srv    *httptest.Server
 	client *http.Client
 	cfg    *config.Config
+	keys   *crypto.Keys
+	oidc   *auth.OIDC
+	// outbound is the client the server uses for Authentik; tests point it
+	// at a fake provider.
+	outbound *http.Client
 }
 
 func newHarness(t *testing.T, env map[string]string) *harness {
@@ -56,18 +62,22 @@ func newHarness(t *testing.T, env map[string]string) *harness {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	outbound := &http.Client{}
+	oidc := &auth.OIDC{Store: st, Keys: keys, HTTP: outbound, BaseURL: cfg.BaseURL, Secure: cfg.SecureCookies(), Log: log,
+		CacheTTL: time.Nanosecond}
 	s, err := New(Server{
 		Config:   cfg,
 		Store:    st,
 		Sessions: &auth.Sessions{Store: st, Keys: keys, TTL: cfg.SessionTTL, Idle: cfg.SessionIdle, Log: log},
 		CSRF:     &auth.CSRF{Keys: keys},
 		Limiter:  auth.NewLimiter(),
+		OIDC:     oidc,
 		Log:      log,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, st: st, cfg: cfg, srv: httptest.NewServer(s.Handler())}
+	h := &harness{t: t, st: st, cfg: cfg, keys: keys, oidc: oidc, outbound: outbound, srv: httptest.NewServer(s.Handler())}
 	t.Cleanup(h.srv.Close)
 	h.client = h.newClient()
 	return h

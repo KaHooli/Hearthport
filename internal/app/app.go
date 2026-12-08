@@ -16,6 +16,7 @@ import (
 	"github.com/kahooli/hearthport/internal/auth"
 	"github.com/kahooli/hearthport/internal/config"
 	"github.com/kahooli/hearthport/internal/crypto"
+	"github.com/kahooli/hearthport/internal/httpx"
 	"github.com/kahooli/hearthport/internal/store"
 	"github.com/kahooli/hearthport/internal/store/postgres"
 	"github.com/kahooli/hearthport/internal/store/sqlite"
@@ -89,9 +90,14 @@ func Open(ctx context.Context, cfg *config.Config, log *slog.Logger) (*Deps, err
 // Bootstrap runs EnsureBootstrapAdmin under the startup lock.
 func (d *Deps) Bootstrap(ctx context.Context, reset bool, out io.Writer) error {
 	return d.Store.WithStartupLock(ctx, func(ctx context.Context) error {
-		_, err := auth.EnsureBootstrapAdmin(ctx, d.Store, auth.BootstrapOptions{
+		_, err := d.Store.GetOIDCConfig(ctx, store.OIDCConfirmed)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		confirmed := err == nil
+		_, err = auth.EnsureBootstrapAdmin(ctx, d.Store, auth.BootstrapOptions{
 			Reset:               reset,
-			LocalLoginAvailable: auth.Methods(false, d.Config.EnableLocalLogin).Local,
+			LocalLoginAvailable: auth.Methods(confirmed, d.Config.EnableLocalLogin).Local,
 			Out:                 out,
 			Log:                 d.Log,
 		})
@@ -106,8 +112,13 @@ func (d *Deps) Serve(ctx context.Context, version string) error {
 	if cfg.BaseURL == nil {
 		d.Log.Warn("HEARTHPORT_BASE_URL is not set; cookies are not marked Secure and Origin checks are relaxed. Set it before exposing Hearthport.")
 	}
+	outbound, err := httpx.New(cfg.CAFile, 15*time.Second)
+	if err != nil {
+		return err
+	}
+	oidc := &auth.OIDC{Store: d.Store, Keys: d.Keys, HTTP: outbound, BaseURL: cfg.BaseURL, Secure: cfg.SecureCookies(), Log: d.Log}
 	if cfg.EnableLocalLogin {
-		d.Log.Warn("HEARTHPORT_ENABLE_LOCAL_LOGIN is on: local admin login stays available even once Authentik is set up")
+		d.Log.Warn("HEARTHPORT_ENABLE_LOCAL_LOGIN is on: local admin sign-in stays available once Authentik is confirmed")
 	}
 	sessions := &auth.Sessions{
 		Store: d.Store, Keys: d.Keys, TTL: cfg.SessionTTL, Idle: cfg.SessionIdle, Secure: cfg.SecureCookies(), Log: d.Log,
@@ -118,6 +129,7 @@ func (d *Deps) Serve(ctx context.Context, version string) error {
 		Sessions: sessions,
 		CSRF:     &auth.CSRF{Keys: d.Keys, Secure: cfg.SecureCookies()},
 		Limiter:  auth.NewLimiter(),
+		OIDC:     oidc,
 		Log:      d.Log,
 		Version:  version,
 	})

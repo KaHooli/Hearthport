@@ -39,8 +39,17 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
+		// Browsers apply form-action to the redirect after a form POST too,
+		// so signing out (to Authentik's end-session page) and starting a
+		// test need the provider's origin.
+		formAction := "'self'"
+		if s.OIDC != nil {
+			for _, o := range s.OIDC.FormActionOrigins(r.Context()) {
+				formAction += " " + o
+			}
+		}
 		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "+
-			"object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+			"object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action "+formAction)
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
@@ -101,7 +110,11 @@ func isUnsafe(method string) bool {
 func (s *Server) checkCSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isUnsafe(r.Method) {
-			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+			limit := int64(64 << 10)
+			if r.URL.Path == "/admin/branding" {
+				limit = maxLogoBytes + 64<<10 // the logo upload
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			host := ""
 			if s.Config.BaseURL != nil {
 				host = s.Config.BaseURL.Host
