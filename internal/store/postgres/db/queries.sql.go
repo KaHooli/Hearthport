@@ -8,6 +8,8 @@ package db
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const addAudit = `-- name: AddAudit :exec
@@ -30,6 +32,26 @@ func (q *Queries) AddAudit(ctx context.Context, arg AddAuditParams) error {
 		arg.DetailJson,
 	)
 	return err
+}
+
+const confirmOIDCDraft = `-- name: ConfirmOIDCDraft :execrows
+UPDATE oidc_configs
+SET state = 'confirmed', confirmed_at = $1, confirmed_by = $2, updated_at = $1
+WHERE id = $3 AND state = 'draft' AND tested_at IS NOT NULL
+`
+
+type ConfirmOIDCDraftParams struct {
+	Now         *time.Time
+	ConfirmedBy string
+	ID          int64
+}
+
+func (q *Queries) ConfirmOIDCDraft(ctx context.Context, arg ConfirmOIDCDraftParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmOIDCDraft, arg.Now, arg.ConfirmedBy, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const createLocalUser = `-- name: CreateLocalUser :one
@@ -93,6 +115,33 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	return err
 }
 
+const createUpload = `-- name: CreateUpload :one
+INSERT INTO uploads (kind, content_type, bytes, sha256, created_at)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id
+`
+
+type CreateUploadParams struct {
+	Kind        string
+	ContentType string
+	Bytes       []byte
+	Sha256      string
+	Now         time.Time
+}
+
+func (q *Queries) CreateUpload(ctx context.Context, arg CreateUploadParams) (int64, error) {
+	row := q.db.QueryRow(ctx, createUpload,
+		arg.Kind,
+		arg.ContentType,
+		arg.Bytes,
+		arg.Sha256,
+		arg.Now,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :execrows
 DELETE FROM sessions WHERE expires_at <= $1 OR last_seen_at <= $2
 `
@@ -104,6 +153,18 @@ type DeleteExpiredSessionsParams struct {
 
 func (q *Queries) DeleteExpiredSessions(ctx context.Context, arg DeleteExpiredSessionsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteExpiredSessions, arg.Now, arg.IdleCutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteOIDCDraft = `-- name: DeleteOIDCDraft :execrows
+DELETE FROM oidc_configs WHERE state = 'draft'
+`
+
+func (q *Queries) DeleteOIDCDraft(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOIDCDraft)
 	if err != nil {
 		return 0, err
 	}
@@ -136,6 +197,15 @@ func (q *Queries) DeleteSessionsFor(ctx context.Context, arg DeleteSessionsForPa
 	return result.RowsAffected(), nil
 }
 
+const deleteUpload = `-- name: DeleteUpload :exec
+DELETE FROM uploads WHERE id = $1
+`
+
+func (q *Queries) DeleteUpload(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, deleteUpload, id)
+	return err
+}
+
 const getLocalUser = `-- name: GetLocalUser :one
 SELECT id, username, password_hash, must_change, password_changed_at, created_at, updated_at FROM local_users WHERE username = $1
 `
@@ -166,6 +236,37 @@ func (q *Queries) GetMeta(ctx context.Context, key string) (string, error) {
 	return value, err
 }
 
+const getOIDCConfig = `-- name: GetOIDCConfig :one
+SELECT id, state, issuer_url, client_id, client_secret_enc, scopes, claim_map_json, admin_groups_json, ak_base_url, ak_token_enc, ak_app_slug, test_result_json, tested_at, tested_by, confirmed_at, confirmed_by, created_by, created_at, updated_at FROM oidc_configs WHERE state = $1
+`
+
+func (q *Queries) GetOIDCConfig(ctx context.Context, state string) (OidcConfig, error) {
+	row := q.db.QueryRow(ctx, getOIDCConfig, state)
+	var i OidcConfig
+	err := row.Scan(
+		&i.ID,
+		&i.State,
+		&i.IssuerUrl,
+		&i.ClientID,
+		&i.ClientSecretEnc,
+		&i.Scopes,
+		&i.ClaimMapJson,
+		&i.AdminGroupsJson,
+		&i.AkBaseUrl,
+		&i.AkTokenEnc,
+		&i.AkAppSlug,
+		&i.TestResultJson,
+		&i.TestedAt,
+		&i.TestedBy,
+		&i.ConfirmedAt,
+		&i.ConfirmedBy,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getSession = `-- name: GetSession :one
 SELECT id, user_kind, subject, data_enc, created_at, last_seen_at, expires_at FROM sessions WHERE id = $1
 `
@@ -181,6 +282,117 @@ func (q *Queries) GetSession(ctx context.Context, id string) (Session, error) {
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const getSetting = `-- name: GetSetting :one
+SELECT value_json FROM settings WHERE key = $1
+`
+
+func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
+	row := q.db.QueryRow(ctx, getSetting, key)
+	var value_json string
+	err := row.Scan(&value_json)
+	return value_json, err
+}
+
+const getUpload = `-- name: GetUpload :one
+SELECT id, kind, content_type, bytes, sha256, created_at FROM uploads WHERE id = $1
+`
+
+func (q *Queries) GetUpload(ctx context.Context, id int64) (Upload, error) {
+	row := q.db.QueryRow(ctx, getUpload, id)
+	var i Upload
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.ContentType,
+		&i.Bytes,
+		&i.Sha256,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getUser = `-- name: GetUser :one
+SELECT sub, username, display_name, email, ak_pk, groups_json, last_login_at, created_at FROM users WHERE sub = $1
+`
+
+func (q *Queries) GetUser(ctx context.Context, sub string) (User, error) {
+	row := q.db.QueryRow(ctx, getUser, sub)
+	var i User
+	err := row.Scan(
+		&i.Sub,
+		&i.Username,
+		&i.DisplayName,
+		&i.Email,
+		&i.AkPk,
+		&i.GroupsJson,
+		&i.LastLoginAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertOIDCDraft = `-- name: InsertOIDCDraft :one
+INSERT INTO oidc_configs (state, issuer_url, client_id, client_secret_enc, scopes, claim_map_json,
+    admin_groups_json, ak_base_url, ak_token_enc, ak_app_slug, created_by, created_at, updated_at)
+VALUES ('draft', $1, $2, $3, $4,
+    $5, $6, $7, $8,
+    $9, $10, $11, $11)
+RETURNING id, state, issuer_url, client_id, client_secret_enc, scopes, claim_map_json, admin_groups_json, ak_base_url, ak_token_enc, ak_app_slug, test_result_json, tested_at, tested_by, confirmed_at, confirmed_by, created_by, created_at, updated_at
+`
+
+type InsertOIDCDraftParams struct {
+	IssuerUrl       string
+	ClientID        string
+	ClientSecretEnc []byte
+	Scopes          string
+	ClaimMapJson    string
+	AdminGroupsJson string
+	AkBaseUrl       string
+	AkTokenEnc      []byte
+	AkAppSlug       string
+	CreatedBy       string
+	Now             time.Time
+}
+
+func (q *Queries) InsertOIDCDraft(ctx context.Context, arg InsertOIDCDraftParams) (OidcConfig, error) {
+	row := q.db.QueryRow(ctx, insertOIDCDraft,
+		arg.IssuerUrl,
+		arg.ClientID,
+		arg.ClientSecretEnc,
+		arg.Scopes,
+		arg.ClaimMapJson,
+		arg.AdminGroupsJson,
+		arg.AkBaseUrl,
+		arg.AkTokenEnc,
+		arg.AkAppSlug,
+		arg.CreatedBy,
+		arg.Now,
+	)
+	var i OidcConfig
+	err := row.Scan(
+		&i.ID,
+		&i.State,
+		&i.IssuerUrl,
+		&i.ClientID,
+		&i.ClientSecretEnc,
+		&i.Scopes,
+		&i.ClaimMapJson,
+		&i.AdminGroupsJson,
+		&i.AkBaseUrl,
+		&i.AkTokenEnc,
+		&i.AkAppSlug,
+		&i.TestResultJson,
+		&i.TestedAt,
+		&i.TestedBy,
+		&i.ConfirmedAt,
+		&i.ConfirmedBy,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -213,6 +425,32 @@ func (q *Queries) ListAudit(ctx context.Context, maxRows int32) ([]AuditLog, err
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordOIDCTest = `-- name: RecordOIDCTest :execrows
+UPDATE oidc_configs
+SET test_result_json = $1, tested_at = $2, tested_by = $3
+WHERE id = $4 AND state = 'draft'
+`
+
+type RecordOIDCTestParams struct {
+	TestResultJson string
+	TestedAt       *time.Time
+	TestedBy       string
+	ID             int64
+}
+
+func (q *Queries) RecordOIDCTest(ctx context.Context, arg RecordOIDCTestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordOIDCTest,
+		arg.TestResultJson,
+		arg.TestedAt,
+		arg.TestedBy,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setLocalPassword = `-- name: SetLocalPassword :execrows
@@ -278,6 +516,31 @@ func (q *Queries) SetMustChange(ctx context.Context, arg SetMustChangeParams) (i
 	return result.RowsAffected(), nil
 }
 
+const setSetting = `-- name: SetSetting :exec
+INSERT INTO settings (key, value_json, updated_at) VALUES ($1, $2, $3)
+ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
+`
+
+type SetSettingParams struct {
+	Key       string
+	ValueJson string
+	Now       time.Time
+}
+
+func (q *Queries) SetSetting(ctx context.Context, arg SetSettingParams) error {
+	_, err := q.db.Exec(ctx, setSetting, arg.Key, arg.ValueJson, arg.Now)
+	return err
+}
+
+const supersedeConfirmedOIDC = `-- name: SupersedeConfirmedOIDC :exec
+UPDATE oidc_configs SET state = 'superseded', updated_at = $1 WHERE state = 'confirmed'
+`
+
+func (q *Queries) SupersedeConfirmedOIDC(ctx context.Context, now time.Time) error {
+	_, err := q.db.Exec(ctx, supersedeConfirmedOIDC, now)
+	return err
+}
+
 const touchSession = `-- name: TouchSession :exec
 UPDATE sessions SET last_seen_at = $1 WHERE id = $2
 `
@@ -292,6 +555,68 @@ func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) erro
 	return err
 }
 
+const updateOIDCDraft = `-- name: UpdateOIDCDraft :one
+UPDATE oidc_configs
+SET issuer_url = $1, client_id = $2, client_secret_enc = $3,
+    scopes = $4, claim_map_json = $5, admin_groups_json = $6,
+    ak_base_url = $7, ak_token_enc = $8, ak_app_slug = $9,
+    test_result_json = '', tested_at = NULL, tested_by = '', updated_at = $10
+WHERE state = 'draft'
+RETURNING id, state, issuer_url, client_id, client_secret_enc, scopes, claim_map_json, admin_groups_json, ak_base_url, ak_token_enc, ak_app_slug, test_result_json, tested_at, tested_by, confirmed_at, confirmed_by, created_by, created_at, updated_at
+`
+
+type UpdateOIDCDraftParams struct {
+	IssuerUrl       string
+	ClientID        string
+	ClientSecretEnc []byte
+	Scopes          string
+	ClaimMapJson    string
+	AdminGroupsJson string
+	AkBaseUrl       string
+	AkTokenEnc      []byte
+	AkAppSlug       string
+	Now             time.Time
+}
+
+// Saving always clears the last test: a changed draft must be tested again.
+func (q *Queries) UpdateOIDCDraft(ctx context.Context, arg UpdateOIDCDraftParams) (OidcConfig, error) {
+	row := q.db.QueryRow(ctx, updateOIDCDraft,
+		arg.IssuerUrl,
+		arg.ClientID,
+		arg.ClientSecretEnc,
+		arg.Scopes,
+		arg.ClaimMapJson,
+		arg.AdminGroupsJson,
+		arg.AkBaseUrl,
+		arg.AkTokenEnc,
+		arg.AkAppSlug,
+		arg.Now,
+	)
+	var i OidcConfig
+	err := row.Scan(
+		&i.ID,
+		&i.State,
+		&i.IssuerUrl,
+		&i.ClientID,
+		&i.ClientSecretEnc,
+		&i.Scopes,
+		&i.ClaimMapJson,
+		&i.AdminGroupsJson,
+		&i.AkBaseUrl,
+		&i.AkTokenEnc,
+		&i.AkAppSlug,
+		&i.TestResultJson,
+		&i.TestedAt,
+		&i.TestedBy,
+		&i.ConfirmedAt,
+		&i.ConfirmedBy,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const updateSessionData = `-- name: UpdateSessionData :exec
 UPDATE sessions SET data_enc = $1 WHERE id = $2
 `
@@ -303,5 +628,37 @@ type UpdateSessionDataParams struct {
 
 func (q *Queries) UpdateSessionData(ctx context.Context, arg UpdateSessionDataParams) error {
 	_, err := q.db.Exec(ctx, updateSessionData, arg.DataEnc, arg.ID)
+	return err
+}
+
+const upsertUser = `-- name: UpsertUser :exec
+INSERT INTO users (sub, username, display_name, email, ak_pk, groups_json, last_login_at, created_at)
+VALUES ($1, $2, $3, $4, $5,
+    $6, $7, $7)
+ON CONFLICT (sub) DO UPDATE SET username = excluded.username, display_name = excluded.display_name,
+    email = excluded.email, ak_pk = excluded.ak_pk, groups_json = excluded.groups_json,
+    last_login_at = excluded.last_login_at
+`
+
+type UpsertUserParams struct {
+	Sub         string
+	Username    string
+	DisplayName string
+	Email       string
+	AkPk        pgtype.Int8
+	GroupsJson  string
+	Now         time.Time
+}
+
+func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
+	_, err := q.db.Exec(ctx, upsertUser,
+		arg.Sub,
+		arg.Username,
+		arg.DisplayName,
+		arg.Email,
+		arg.AkPk,
+		arg.GroupsJson,
+		arg.Now,
+	)
 	return err
 }

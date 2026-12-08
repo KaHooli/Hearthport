@@ -6,6 +6,8 @@ package db
 
 import (
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AuditLog struct {
@@ -31,6 +33,28 @@ type Meta struct {
 	Value string
 }
 
+type OidcConfig struct {
+	ID              int64
+	State           string
+	IssuerUrl       string
+	ClientID        string
+	ClientSecretEnc []byte
+	Scopes          string
+	ClaimMapJson    string
+	AdminGroupsJson string
+	AkBaseUrl       string
+	AkTokenEnc      []byte
+	AkAppSlug       string
+	TestResultJson  string
+	TestedAt        *time.Time
+	TestedBy        string
+	ConfirmedAt     *time.Time
+	ConfirmedBy     string
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
 type Session struct {
 	ID         string
 	UserKind   string
@@ -45,4 +69,24 @@ type Setting struct {
 	Key       string
 	ValueJson string
 	UpdatedAt time.Time
+}
+
+type Upload struct {
+	ID          int64
+	Kind        string
+	ContentType string
+	Bytes       []byte
+	Sha256      string
+	CreatedAt   time.Time
+}
+
+type User struct {
+	Sub         string
+	Username    string
+	DisplayName string
+	Email       string
+	AkPk        pgtype.Int8
+	GroupsJson  string
+	LastLoginAt time.Time
+	CreatedAt   time.Time
 }

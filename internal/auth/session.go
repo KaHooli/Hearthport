@@ -27,6 +27,12 @@ type SessionData struct {
 	// PasswordChangeRequired limits the session to the change-password page
 	// (signed in with a generated bootstrap password, §4.1).
 	PasswordChangeRequired bool `json:"pcr,omitempty"`
+	// OIDC sessions (§4.4). The ID token is kept only as the id_token_hint
+	// for RP-initiated logout; access and refresh tokens are not kept.
+	Email   string   `json:"e,omitempty"`
+	Groups  []string `json:"g,omitempty"`
+	AKPK    *int64   `json:"pk,omitempty"`
+	IDToken string   `json:"it,omitempty"`
 }
 
 // Session is a loaded, valid session.

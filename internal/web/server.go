@@ -24,15 +24,17 @@ type Server struct {
 	Sessions *auth.Sessions
 	CSRF     *auth.CSRF
 	Limiter  *auth.Limiter
+	OIDC     *auth.OIDC
 	Log      *slog.Logger
 	Version  string
 
-	assets    *assets
-	templates map[string]*template.Template
+	assets     *assets
+	templates  map[string]*template.Template
+	brandCache *brandCache
 }
 
 // pages are the templates rendered on their own; each includes layout.html.
-var pages = []string{"login", "password", "home", "account", "error"}
+var pages = []string{"login", "password", "home", "account", "error", "admin", "admin_auth", "admin_branding"}
 
 // New builds a Server and parses its templates.
 func New(s Server) (*Server, error) {
@@ -41,7 +43,8 @@ func New(s Server) (*Server, error) {
 		srv.Log = slog.Default()
 	}
 	srv.assets = newAssets()
-	funcs := template.FuncMap{"asset": srv.assets.url}
+	srv.brandCache = &brandCache{}
+	funcs := template.FuncMap{"asset": srv.assets.url, "fmtTime": fmtTime}
 	srv.templates = map[string]*template.Template{}
 	for _, p := range pages {
 		t, err := template.New(p+".html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html", "templates/"+p+".html")
@@ -68,11 +71,15 @@ func (s *Server) Handler() http.Handler {
 	r.Get("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, s.assets.url("brand/favicon.ico"), http.StatusMovedPermanently)
 	})
+	r.Get("/branding/logo/{id}", s.serveLogo)
+	r.Get("/branding/theme.css", s.serveTheme)
 
 	r.Group(func(r chi.Router) {
 		r.Use(s.loadSession, s.checkCSRF, s.passwordChangeGate)
 		r.Get("/login", s.loginPage)
 		r.Post("/auth/local", s.localLogin)
+		r.Get("/auth/oidc/start", s.oidcStart)
+		r.Get(auth.CallbackPath, s.oidcCallback)
 		r.Post("/logout", s.logout)
 
 		r.Group(func(r chi.Router) {
@@ -81,6 +88,14 @@ func (s *Server) Handler() http.Handler {
 		})
 		r.Route("/admin", func(r chi.Router) {
 			r.Use(s.requireSession, s.requireAdmin)
+			r.Get("/", s.adminStatus)
+			r.Get("/branding", s.brandingPage)
+			r.Post("/branding", s.saveBranding)
+			r.Get("/auth", s.authPage)
+			r.Post("/auth", s.saveAuth)
+			r.Post("/auth/test", s.startTest)
+			r.Post("/auth/confirm", s.confirmAuth)
+			r.Post("/auth/discard", s.discardAuth)
 			r.Get("/account", s.accountPage)
 			r.Get("/account/password", s.passwordPage)
 			r.Post("/account/password", s.changePassword)
@@ -116,6 +131,12 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	}
 	sess := sessionFrom(r)
 	data["Session"] = sess
+	data["Brand"] = s.brand(r.Context())
+	if sess.IsAdmin() && s.Config.EnableLocalLogin {
+		if ok, err := s.OIDC.Confirmed(r.Context()); err == nil && ok {
+			data["OverrideBanner"] = true
+		}
+	}
 	if _, ok := data["CSRF"]; !ok {
 		data["CSRF"] = s.CSRF.Token(w, r, sess)
 	}
@@ -129,6 +150,18 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	w.Write(buf.Bytes())
+}
+
+func fmtTime(t any) string {
+	switch v := t.(type) {
+	case time.Time:
+		return v.Local().Format("2 Jan 2006 15:04 MST")
+	case *time.Time:
+		if v != nil {
+			return v.Local().Format("2 Jan 2006 15:04 MST")
+		}
+	}
+	return ""
 }
 
 func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, status int, msg string) {

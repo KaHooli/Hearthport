@@ -53,6 +53,89 @@ type Store interface {
 
 	AddAudit(ctx context.Context, e AuditEntry) error
 	ListAudit(ctx context.Context, limit int) ([]AuditEntry, error)
+
+	// GetSetting returns a settings value (JSON) or ErrNotFound.
+	GetSetting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, valueJSON string) error
+
+	// GetOIDCConfig returns the draft or confirmed OIDC config (§4.2), or
+	// ErrNotFound.
+	GetOIDCConfig(ctx context.Context, state string) (*OIDCConfig, error)
+	// SaveOIDCDraft creates the draft or replaces its fields, clearing any
+	// earlier test result, and writes the audit entry, in one transaction.
+	SaveOIDCDraft(ctx context.Context, c OIDCConfig, audit AuditEntry) (*OIDCConfig, error)
+	// RecordOIDCTest stores a test run on draft id. testedAt is non-nil only
+	// when every check passed; it is what ConfirmOIDC requires. Returns
+	// ErrNotFound if id is no longer the draft.
+	RecordOIDCTest(ctx context.Context, id int64, resultJSON string, testedAt *time.Time, testedBy string) error
+	// ConfirmOIDC makes draft id the confirmed config (the previous one
+	// becomes superseded) and writes the audit entry, in one transaction.
+	// Returns ErrNotTested unless id is still the draft and passed its test.
+	ConfirmOIDC(ctx context.Context, id int64, by string, at time.Time, audit AuditEntry) error
+	DeleteOIDCDraft(ctx context.Context, audit AuditEntry) error
+
+	UpsertUser(ctx context.Context, u User) error
+	GetUser(ctx context.Context, sub string) (*User, error)
+
+	CreateUpload(ctx context.Context, u Upload) (int64, error)
+	GetUpload(ctx context.Context, id int64) (*Upload, error)
+	DeleteUpload(ctx context.Context, id int64) error
+}
+
+// ErrNotTested is returned by ConfirmOIDC when the draft hasn't passed a test
+// since it was last saved.
+var ErrNotTested = errors.New("the OIDC draft has not passed a test since it was saved")
+
+// OIDC config states.
+const (
+	OIDCDraft     = "draft"
+	OIDCConfirmed = "confirmed"
+)
+
+// OIDCConfig is one row of oidc_configs. Secrets are encrypted by the caller;
+// ClaimMap and AdminGroups are JSON.
+type OIDCConfig struct {
+	ID              int64
+	State           string
+	IssuerURL       string
+	ClientID        string
+	ClientSecretEnc []byte
+	Scopes          string
+	ClaimMapJSON    string
+	AdminGroupsJSON string
+	AKBaseURL       string
+	AKTokenEnc      []byte
+	AKAppSlug       string
+	TestResultJSON  string
+	TestedAt        *time.Time
+	TestedBy        string
+	ConfirmedAt     *time.Time
+	ConfirmedBy     string
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// User is an OIDC user as last seen at sign-in.
+type User struct {
+	Sub         string
+	Username    string
+	DisplayName string
+	Email       string
+	AKPK        *int64
+	GroupsJSON  string
+	LastLoginAt time.Time
+	CreatedAt   time.Time
+}
+
+// Upload is a stored file (logo, service icon).
+type Upload struct {
+	ID          int64
+	Kind        string
+	ContentType string
+	Bytes       []byte
+	SHA256      string
+	CreatedAt   time.Time
 }
 
 // LocalUser is the bootstrap admin (the only local account, §4.1).

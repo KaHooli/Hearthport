@@ -149,3 +149,41 @@ dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; }
 
 footer.small { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 1.5rem; }
+
+/* Phase 2: admin pages and branding. */
+.logo-custom { max-height: 72px; max-width: 220px; width: auto; height: auto; }
+.topbar .logo .logo-custom { max-height: 32px; max-width: 140px; }
+.button-block { display: block; width: 100%; }
+.message { margin-bottom: 1.25rem; }
+.message > :first-child { margin-top: 0; }
+.message > :last-child { margin-bottom: 0; }
+footer.small nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; justify-content: center; }
+
+.banner-warn { background: var(--error-bg); color: var(--error); padding: .6rem 1.25rem; text-align: center; }
+
+.subnav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border); padding-bottom: .5rem; }
+.subnav a { text-decoration: none; padding: .25rem 0; }
+.subnav a[aria-current="page"] { font-weight: 700; color: var(--text); border-bottom: 3px solid var(--accent-fill); }
+
+h3 { font-size: 1.1rem; margin: 2rem 0 .75rem; }
+
+textarea, input[type="file"] {
+  width: 100%; font: inherit; padding: .6rem .75rem; color: var(--text);
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+}
+input[type="color"] { width: 3rem; height: 2.25rem; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; }
+fieldset { border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; display: grid; gap: 1rem; margin: 0; }
+legend { font-weight: 700; padding: 0 .35rem; }
+label.inline { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
+.grid2 { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.logo-preview { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-top: 1rem; }
+.actions form { display: inline; }
+button[disabled] { opacity: .5; cursor: not-allowed; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; overflow-wrap: anywhere; }
+
+ul.checks { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .35rem; }
+ul.checks li { padding-left: 1.6rem; position: relative; }
+ul.checks li::before { position: absolute; left: 0; font-weight: 700; }
+ul.checks li.ok::before { content: "✓"; color: var(--sea-glass); }
+ul.checks li.fail::before { content: "✗"; color: var(--error); }
