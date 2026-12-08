@@ -1,0 +1,56 @@
+# Hearthport with PostgreSQL (14 or newer). Secrets come from files so they
+# never appear in `docker inspect` or the environment.
+#
+#   mkdir -p secrets
+#   openssl rand -base64 32 > secrets/secret_key
+#   openssl rand -base64 24 | tr -d '/+=' > secrets/db_password
+#   printf 'postgres://hearthport:%s@db:5432/hearthport?sslmode=disable' "$(cat secrets/db_password)" > secrets/db_url
+#
+# For an external server, drop the db service and use sslmode=verify-full
+# (with HEARTHPORT_CA_FILE for a private CA).
+services:
+  hearthport:
+    image: ghcr.io/kahooli/hearthport:latest
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      HEARTHPORT_BASE_URL: https://portal.example.com
+      HEARTHPORT_DATABASE_URL_FILE: /run/secrets/hearthport_db_url
+      HEARTHPORT_SECRET_KEY_FILE: /run/secrets/hearthport_secret_key
+    secrets: [hearthport_db_url, hearthport_secret_key]
+    volumes:
+      - hearthport-data:/data
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hearthport
+      POSTGRES_DB: hearthport
+      POSTGRES_PASSWORD_FILE: /run/secrets/hearthport_db_password
+    secrets: [hearthport_db_password]
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hearthport", "-d", "hearthport"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+secrets:
+  hearthport_db_url:
+    file: ./secrets/db_url
+  hearthport_secret_key:
+    file: ./secrets/secret_key
+  hearthport_db_password:
+    file: ./secrets/db_password
+
+volumes:
+  hearthport-data:
+  db-data:

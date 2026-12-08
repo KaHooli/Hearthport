@@ -1,0 +1,48 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#142531">
+<title>{{if .Title}}{{.Title}} · {{end}}Hearthport</title>
+<link rel="stylesheet" href="{{asset "css/app.css"}}">
+<link rel="icon" type="image/svg+xml" href="{{asset "brand/favicon.svg"}}">
+<link rel="icon" type="image/x-icon" href="{{asset "brand/favicon.ico"}}">
+<link rel="apple-touch-icon" href="{{asset "brand/apple-touch-icon.png"}}">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+{{end}}
+
+{{define "foot"}}
+</body>
+</html>
+{{end}}
+
+{{define "brand"}}
+<div class="brand">
+  <img class="mark-light" src="{{asset "brand/hearthport-mark-on-light.svg"}}" alt="" width="72" height="72">
+  <img class="mark-dark" src="{{asset "brand/hearthport-mark.svg"}}" alt="" width="72" height="72">
+  <h1>Hearthport</h1>
+  <p class="tagline">Your apps, all in one place</p>
+</div>
+{{end}}
+
+{{define "topbar"}}
+<header class="topbar">
+  <a class="logo" href="/">
+    <img class="mark-light" src="{{asset "brand/hearthport-mark-on-light.svg"}}" alt="" width="32" height="32">
+    <img class="mark-dark" src="{{asset "brand/hearthport-mark.svg"}}" alt="" width="32" height="32">
+    Hearthport
+  </a>
+  <nav aria-label="Account">
+    {{if .Session}}<span>{{.Session.Data.Username}}</span>
+    {{if eq .Session.Kind "local"}}<a href="/admin/account">Account</a>{{end}}
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="button-link">Sign out</button>
+    </form>{{end}}
+  </nav>
+</header>
+{{end}}

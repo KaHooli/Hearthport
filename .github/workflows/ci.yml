@@ -8,10 +8,36 @@ on:
 permissions:
   contents: read
 
+env:
+  GOTOOLCHAIN: local
+
 jobs:
+  # The "Checks" ruleset requires this job by name; keep it called "test".
   test:
     name: test
     runs-on: ubuntu-latest
+    services:
+      pg14:
+        image: postgres:14
+        env:
+          POSTGRES_USER: hp
+          POSTGRES_DB: hp
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5414:5432"]
+        options: >-
+          --health-cmd "pg_isready -U hp" --health-interval 5s --health-timeout 5s --health-retries 12
+      pg18:
+        image: postgres:18
+        env:
+          POSTGRES_USER: hp
+          POSTGRES_DB: hp
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5418:5432"]
+        options: >-
+          --health-cmd "pg_isready -U hp" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      HEARTHPORT_TEST_POSTGRES_URLS: >-
+        postgres://hp@localhost:5414/hp?sslmode=disable,postgres://hp@localhost:5418/hp?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -27,3 +53,66 @@ jobs:
         run: go vet ./...
       - name: test
         run: go test -race ./...
+      - name: go.mod is tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.4.0
+
+  sqlc:
+    name: sqlc
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: generated code matches queries
+        env:
+          GOTOOLCHAIN: auto
+        run: |
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
+          "$(go env GOPATH)/bin/sqlc" diff
+
+  docker:
+    name: docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: hearthport:ci
+          build-args: VERSION=ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: smoke test
+        run: |
+          docker run -d --name hp --read-only --cap-drop ALL -p 8080:8080 hearthport:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/readyz && break
+            sleep 1
+          done
+          curl -fsS http://localhost:8080/readyz
+          docker exec hp /hearthport healthcheck
+          docker exec hp /hearthport version | grep -q "ci-"
+          docker logs hp 2>&1 | grep -q "password:"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)" = 303
+      - name: logs
+        if: failure()
+        run: docker logs hp

@@ -1,0 +1,12 @@
+.git
+.github
+/bin
+/dist
+/hearthport
+/hearthport-probe
+deploy
+docs
+*.md
+.env
+*.env.sh
+probe-report*.md

@@ -1,0 +1,25 @@
+{{template "head" .}}
+<main id="main" class="center">
+  <div class="card">
+    {{template "brand" .}}
+    {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+    {{if .Notice}}<div class="alert alert-ok" role="status">{{.Notice}}</div>{{end}}
+    {{if .Methods.OIDC}}
+    <p><a class="button button-primary" href="/auth/oidc/start">Sign in with Authentik</a></p>
+    {{end}}
+    {{if .Methods.Local}}
+    <form method="post" action="/auth/local">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="return_to" value="{{.ReturnTo}}">
+      <label>Username
+        <input type="text" name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      </label>
+      <label>Password
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="button-primary">Sign in</button>
+    </form>
+    {{end}}
+  </div>
+</main>
+{{template "foot" .}}

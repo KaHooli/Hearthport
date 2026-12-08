@@ -1,0 +1,8 @@
+{{template "head" .}}
+{{template "topbar" .}}
+<main id="main" class="page">
+  {{if .Notice}}<div class="alert alert-ok" role="status">{{.Notice}}</div>{{end}}
+  <h2>Welcome, {{.Session.Data.Username}}</h2>
+  <p>Hearthport is running. Your dashboard and service menu arrive in a later release; for now you can manage the local admin account.</p>
+</main>
+{{template "foot" .}}

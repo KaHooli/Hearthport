@@ -1,0 +1,170 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"github.com/kahooli/hearthport/internal/auth"
+)
+
+type ctxKey int
+
+const sessionKey ctxKey = iota
+
+func sessionFrom(r *http.Request) *auth.Session {
+	s, _ := r.Context().Value(sessionKey).(*auth.Session)
+	return s
+}
+
+func (s *Server) recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				if v == http.ErrAbortHandler {
+					panic(v)
+				}
+				s.Log.Error("panic serving request", "path", r.URL.Path, "panic", v, "stack", string(debug.Stack()))
+				http.Error(w, "internal error", http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// securityHeaders sets the §9 headers. The CSP allows no inline scripts or
+// styles, and nothing from other origins.
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "+
+			"object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		if s.Config.SecureCookies() {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		s.Log.Debug("request", "method", r.Method, "path", r.URL.Path, "status", rec.status,
+			"duration", time.Since(start).Round(time.Millisecond), "ip", clientIP(r, s.Config.TrustedProxies).String())
+	})
+}
+
+func (s *Server) loadSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sess, err := s.Sessions.Load(w, r)
+		if err != nil {
+			s.Log.Error("loading session", "err", err)
+			s.errorPage(w, r, http.StatusServiceUnavailable, "Hearthport can't reach its database right now.")
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionKey, sess)))
+	})
+}
+
+func isUnsafe(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	return true
+}
+
+// checkCSRF rejects state-changing requests without a valid token (§9).
+func (s *Server) checkCSRF(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isUnsafe(r.Method) {
+			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+			host := ""
+			if s.Config.BaseURL != nil {
+				host = s.Config.BaseURL.Host
+			}
+			if !s.CSRF.Valid(r, sessionFrom(r), host) {
+				s.Log.Warn("rejected request with a missing or invalid CSRF token", "path", r.URL.Path,
+					"ip", clientIP(r, s.Config.TrustedProxies).String())
+				s.errorPage(w, r, http.StatusForbidden, "This form expired or came from another site. Go back, reload the page and try again.")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// passwordChangeAllowed are the only routes a session signed in with a
+// generated password may use (§4.1).
+func passwordChangeAllowed(p string) bool {
+	return p == "/admin/account/password" || p == "/logout" || p == "/login"
+}
+
+func wantsFragment(r *http.Request) bool {
+	return r.Header.Get("HX-Request") == "true" || strings.Contains(r.Header.Get("Accept"), "application/json")
+}
+
+func (s *Server) passwordChangeGate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if sess := sessionFrom(r); sess != nil && sess.Data.PasswordChangeRequired && !passwordChangeAllowed(r.URL.Path) {
+			if wantsFragment(r) {
+				http.Error(w, "password change required", http.StatusForbidden)
+				return
+			}
+			http.Redirect(w, r, "/admin/account/password", http.StatusSeeOther)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) requireSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if sessionFrom(r) == nil {
+			if wantsFragment(r) || isUnsafe(r.Method) {
+				http.Error(w, "sign in required", http.StatusUnauthorized)
+				return
+			}
+			target := "/login"
+			if p := r.URL.RequestURI(); p != "/" {
+				target += "?return_to=" + urlQueryEscape(p)
+			}
+			http.Redirect(w, r, target, http.StatusSeeOther)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) requireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !sessionFrom(r).IsAdmin() {
+			s.errorPage(w, r, http.StatusForbidden, "This page is for Hearthport admins.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

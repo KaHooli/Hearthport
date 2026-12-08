@@ -1,0 +1,23 @@
+# Hearthport with SQLite: the simplest setup. Everything lives in ./data,
+# including the auto-generated secret key; back that directory up.
+#
+# On first start the admin password is printed in the logs:
+#   docker compose logs hearthport
+services:
+  hearthport:
+    image: ghcr.io/kahooli/hearthport:latest
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      HEARTHPORT_BASE_URL: https://portal.example.com
+      # HEARTHPORT_TRUSTED_PROXIES: 172.16.0.0/12   # your reverse proxy
+      # HEARTHPORT_ENABLE_LOCAL_LOGIN: "true"       # break-glass only
+    volumes:
+      # A named volume works out of the box. For a bind mount, first run:
+      #   mkdir data && sudo chown 65532:65532 data
+      - hearthport-data:/data
+volumes:
+  hearthport-data:
