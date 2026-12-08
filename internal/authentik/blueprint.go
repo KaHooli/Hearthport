@@ -121,7 +121,9 @@ func Blueprint(in BlueprintInput) ([]byte, error) {
 				"grant_types", seq(sc("authorization_code")),
 				"sub_mode", "user_uuid",
 				"include_claims_in_id_token", true,
-				"redirect_uris", seq(m("matching_mode", "strict", "url", base+"/auth/oidc/callback")),
+				"redirect_uris", seq(
+					m("matching_mode", "strict", "url", base+CallbackPath, "redirect_uri_type", "authorization"),
+					m("matching_mode", "strict", "url", base+LogoutPath, "redirect_uri_type", "logout")),
 				"property_mappings", seq(scope("openid"), scope("profile"), scope("email"), keyOf("akpk")),
 			)),
 			entry("authentik_core.application", "app", m("slug", AppSlug), m(

@@ -50,6 +50,9 @@ func TestSetupWithAuthentik(t *testing.T) {
 	if idp.SetupState().RedirectURI != h.srv.URL+auth.CallbackPath {
 		t.Fatalf("provider redirect URI = %s", idp.SetupState().RedirectURI)
 	}
+	if idp.SetupState().LogoutURI != h.srv.URL+auth.LogoutRedirectPath {
+		t.Fatalf("provider logout redirect URI = %s", idp.SetupState().LogoutURI)
+	}
 
 	// The draft passes Test & confirm with the credentials setup created.
 	idp.SignInAs("alice")

@@ -32,10 +32,10 @@ const (
 )
 
 // CallbackPath is where the provider sends the browser back.
-const CallbackPath = "/auth/oidc/callback"
+const CallbackPath = authentik.CallbackPath
 
 // LogoutRedirectPath is the post_logout_redirect_uri path.
-const LogoutRedirectPath = "/login?signed_out=1"
+const LogoutRedirectPath = authentik.LogoutPath
 
 // Default settings for a new config (§4.2.3).
 const (

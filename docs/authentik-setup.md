@@ -71,8 +71,8 @@ which needs `authentik_core.view_user` (step 5).
 | Name | `hearthport` |
 | Authorization flow | `default-provider-authorization-implicit-consent` |
 | Client type | Confidential |
-| Redirect URIs | `{BASE_URL}/auth/oidc/callback`, matching mode **Strict** |
-| Post-logout redirect | `{BASE_URL}/login?signed_out=1` (if your version offers it) |
+| Redirect URIs | `{BASE_URL}/auth/oidc/callback`, matching mode **Strict**, type **Authorization** |
+| | `{BASE_URL}/login?signed_out=1`, matching mode **Strict**, type **Logout** (where people land after signing out) |
 | Signing key | any certificate, e.g. a new `hearthport` one |
 | Advanced → Scopes | `openid`, `profile`, `email` and `Hearthport: ak_pk` |
 | Advanced → Subject mode | Based on the User's UUID |

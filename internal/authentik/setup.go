@@ -275,9 +275,21 @@ func (r *setupRun) flow(ctx context.Context, slug, designation string) (string, 
 	return str(fs[0], "pk"), nil
 }
 
-// RedirectURIs are the provider's allowed redirects.
+// Paths Hearthport registers on the provider: the sign-in callback and
+// where Authentik sends people after RP-initiated logout.
+const (
+	CallbackPath = "/auth/oidc/callback"
+	LogoutPath   = "/login?signed_out=1"
+)
+
+// RedirectURIs are the provider's allowed redirects. Authentik only honours
+// post_logout_redirect_uri for entries of type "logout".
 func RedirectURIs(baseURL string) []obj {
-	return []obj{{"matching_mode": "strict", "url": strings.TrimRight(baseURL, "/") + "/auth/oidc/callback"}}
+	base := strings.TrimRight(baseURL, "/")
+	return []obj{
+		{"matching_mode": "strict", "url": base + CallbackPath, "redirect_uri_type": "authorization"},
+		{"matching_mode": "strict", "url": base + LogoutPath, "redirect_uri_type": "logout"},
+	}
 }
 
 func (r *setupRun) provider(ctx context.Context) (string, error) {

@@ -22,6 +22,7 @@ type setupState struct {
 	GroupUsers  map[string][]any
 	TokenKeys   map[string]string
 	RedirectURI string
+	LogoutURI   string
 }
 
 // SetupState gives tests access to the in-memory objects. Callers must not
@@ -182,8 +183,14 @@ func (i *IdP) applyProvider(o map[string]any) {
 		i.ClientSecret = s
 	}
 	if uris, ok := o["redirect_uris"].([]any); ok && len(uris) > 0 {
-		if u, ok := uris[0].(map[string]any); ok {
-			i.setup.RedirectURI, _ = u["url"].(string)
+		for _, e := range uris {
+			u, _ := e.(map[string]any)
+			v, _ := u["url"].(string)
+			if u["redirect_uri_type"] == "logout" {
+				i.setup.LogoutURI = v
+			} else {
+				i.setup.RedirectURI = v
+			}
 		}
 	}
 }

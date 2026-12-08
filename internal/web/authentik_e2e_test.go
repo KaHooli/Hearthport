@@ -352,15 +352,16 @@ func TestAuthentikE2E(t *testing.T) {
 		}
 	}
 
-	// RP-initiated logout: record whether Authentik honours
+	// RP-initiated logout: Authentik sends the user back to the registered
 	// post_logout_redirect_uri.
 	lr := h.do(ub.c, "POST", "/logout", url.Values{"csrf": {h.csrf(ub.c, "/")}})
 	if lr.status != http.StatusSeeOther || !strings.Contains(lr.location, "end-session") {
 		t.Fatalf("logout: %d %s", lr.status, lr.location)
 	}
 	out = ub.run(lr.location, h.srv.URL+"/login")
-	t.Logf("LOGOUT RESULT: post_logout_redirect_uri honoured = %v (ended at %s)", strings.HasPrefix(out.final, h.srv.URL+"/login"), out.final)
-	t.Logf("logout trace: %v", ub.trace)
+	if !strings.HasPrefix(out.final, h.srv.URL+"/login") {
+		t.Fatalf("Authentik didn't send the user back to Hearthport after logout: ended at %s\ntrace: %v", out.final, ub.trace)
+	}
 	expect(t, h.do(ub.c, "GET", "/", nil), http.StatusSeeOther, "/login")
 
 	// Blueprint: download it, import it, and the draft it filled in passes the test.

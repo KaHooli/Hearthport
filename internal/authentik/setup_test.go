@@ -41,7 +41,8 @@ func TestSetupCreatesEverythingAndIsIdempotent(t *testing.T) {
 	if g, _ := prov["grant_types"].([]any); len(g) != 1 || g[0] != "authorization_code" {
 		t.Errorf("grant_types = %v", prov["grant_types"])
 	}
-	if prov["sub_mode"] != "user_uuid" || prov["include_claims_in_id_token"] != true || st.RedirectURI != "https://hp.example/auth/oidc/callback" {
+	if prov["sub_mode"] != "user_uuid" || prov["include_claims_in_id_token"] != true || st.RedirectURI != "https://hp.example/auth/oidc/callback" ||
+		st.LogoutURI != "https://hp.example/login?signed_out=1" {
 		t.Errorf("provider = %v", prov)
 	}
 	if pm, _ := prov["property_mappings"].([]any); len(pm) != 4 {
@@ -80,6 +81,9 @@ func TestSetupCreatesEverythingAndIsIdempotent(t *testing.T) {
 	}
 	if st.RedirectURI != "https://portal.example/auth/oidc/callback" {
 		t.Errorf("redirect URI = %s", st.RedirectURI)
+	}
+	if st.LogoutURI != "https://portal.example/login?signed_out=1" {
+		t.Errorf("logout redirect URI = %s", st.LogoutURI)
 	}
 }
 

@@ -16,6 +16,8 @@ func TestBlueprint(t *testing.T) {
 	for _, want := range []string{
 		"client_id: cid123", "client_secret: sec456", "key: key789",
 		"url: https://hp.example/auth/oidc/callback",
+		"url: https://hp.example/login?signed_out=1",
+		"redirect_uri_type: logout",
 		"authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]",
 		"provider: !KeyOf provider", "target: !KeyOf app", "- !KeyOf akpk", "- !KeyOf role",
 		"type: service_account", "intent: api", "- authorization_code", "sub_mode: user_uuid",
