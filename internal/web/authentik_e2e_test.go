@@ -184,6 +184,15 @@ func (b *akBrowser) run(u, stopAt string) outcome {
 				continue
 			}
 			u = loc
+		case http.StatusOK:
+			// An application policy that fails after sign-in renders
+			// Authentik's "Permission denied" page at the authorize URL
+			// rather than an access-denied flow stage.
+			pu, _ := url.Parse(u)
+			if strings.HasPrefix(pu.Path, "/application/o/authorize/") && strings.Contains(r.body, "Permission denied - authentik") {
+				return outcome{denied: true, final: u}
+			}
+			t.Fatalf("unexpected HTTP %d at %s\ntrace: %v\n%s", r.status, u, b.trace, truncate(r.body, 2000))
 		default:
 			t.Fatalf("unexpected HTTP %d at %s\ntrace: %v\n%s", r.status, u, b.trace, truncate(r.body, 2000))
 		}
