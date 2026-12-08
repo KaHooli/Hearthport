@@ -11,7 +11,7 @@ Hearthport also shows a calendar of upcoming episodes, releases and events. Each
 their phone or computer through a private calendar feed
 ([design](docs/PLAN.md#55-calendar)).
 
-> Status: Phase 2 (admin and OIDC). Admins can set up sign-in with Authentik with one click (a one-time token), a blueprint, or by hand; test and confirm it; and edit the branding. The app portal (Phase 3) comes next. Phase 0 (API spike) is in [docs/spike/phase0.md](docs/spike/phase0.md). The design and roadmap are in [docs/PLAN.md](docs/PLAN.md).
+> Status: Phase 2 (admin and OIDC) is done. Admins can set up sign-in with Authentik with one click (a one-time token), a blueprint, or by hand; test and confirm it; and edit the branding. The app portal (Phase 3) comes next. Phase 0 (API spike) is in [docs/spike/phase0.md](docs/spike/phase0.md). The design and roadmap are in [docs/PLAN.md](docs/PLAN.md).
 
 ## Running it
 
