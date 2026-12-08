@@ -16,6 +16,47 @@
   </dl>
 
   <h3>Settings</h3>
+  <p class="hint">Choose one way to fill in the settings. Each ends in a draft that you test and confirm below.</p>
+
+  <details class="method"{{if .SetupOpen}} open{{end}}>
+    <summary>Set up with Authentik <span class="badge">recommended</span></summary>
+    <p>Hearthport creates the provider, application, groups and discovery account in Authentik for you. It needs a <strong>one-time API token</strong> from an Authentik superuser (<em>Directory → Tokens and App passwords</em>, intent API, a short expiry). The token is used for this run only and never stored. Delete it in Authentik afterwards.</p>
+    {{with .Setup.Steps}}<ul class="checks" aria-label="Setup steps">{{range .}}<li class="{{if .OK}}ok{{else}}fail{{end}}"><span class="visually-hidden">{{if .OK}}Done:{{else}}Failed:{{end}}</span><strong>{{.Name}}</strong>{{if .Detail}}: {{.Detail}}{{end}}</li>{{end}}</ul>{{end}}
+    <form method="post" action="/admin/auth/setup">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label>Authentik address
+        <input type="text" name="ak_url" value="{{.Setup.AKURL}}" placeholder="https://auth.example.com" required spellcheck="false">
+      </label>
+      <label>One-time API token
+        <input type="password" name="setup_token" autocomplete="off" required>
+      </label>
+      <label>Your Authentik username <span class="hint">(optional)</span>
+        <input type="text" name="admin_username" value="{{.Setup.AdminUsername}}" spellcheck="false" autocapitalize="none">
+        <span class="hint">Added to <code>hearthport-admins</code>, so you can pass the test and keep admin access.</span>
+      </label>
+      <label>Groups that may use Hearthport <span class="hint">(optional)</span>
+        <input type="text" name="user_groups" value="{{.Setup.UserGroups}}" placeholder="hearthport-users" spellcheck="false">
+        <span class="hint">Existing Authentik groups, separated by commas. Leave empty to create <code>hearthport-users</code>.</span>
+      </label>
+      <button type="submit" class="button-primary"{{if not .HasBaseURL}} disabled{{end}}>Set up Authentik</button>
+    </form>
+  </details>
+
+  <details class="method"{{if .BlueprintOpen}} open{{end}}>
+    <summary>Download a blueprint</summary>
+    <p>Rather not hand over a token? Hearthport writes a blueprint with the same objects and fresh secrets, and saves those secrets in the draft. Import it in Authentik under <em>Customization → Blueprints</em>, or copy it into the worker's <code>blueprints/custom/</code> folder. Nothing needs copying back.</p>
+    <div class="alert alert-error" role="note"><strong>The file contains Hearthport's client secret and API token.</strong> Delete it after importing. Downloading it again replaces the secrets in the draft.</div>
+    <form method="post" action="/admin/auth/blueprint">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label>Authentik address
+        <input type="text" name="ak_url" value="{{.Setup.AKURL}}" placeholder="https://auth.example.com" required spellcheck="false">
+      </label>
+      <button type="submit" class="button-primary"{{if not .HasBaseURL}} disabled{{end}}>Download hearthport-authentik.yaml</button>
+    </form>
+  </details>
+
+  <details class="method"{{if .ManualOpen}} open{{end}}>
+    <summary>Set up by hand</summary>
   <p class="hint">Fill these in from the OAuth2/OpenID provider and application you created in Authentik. See <code>docs/authentik-setup.md</code> for each object.</p>
   <form method="post" action="/admin/auth">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -60,6 +101,8 @@
     </fieldset>
     <button type="submit" class="button-primary">Save as draft</button>
   </form>
+
+  </details>
 
   {{if .Draft}}
   <h3 id="test">Test &amp; confirm</h3>

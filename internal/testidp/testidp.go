@@ -42,6 +42,9 @@ type IdP struct {
 	ClientID     string
 	ClientSecret string
 	APIToken     string
+	// SetupToken is the admin's one-time token for "Set up with Authentik".
+	SetupToken string
+	setup      *setupState
 
 	mu       sync.Mutex
 	users    map[string]*User // by username
@@ -90,6 +93,7 @@ func New(t testing.TB) *IdP {
 	mux.HandleFunc("GET /application/o/hearthport/jwks/", idp.jwks)
 	mux.HandleFunc("GET /application/o/hearthport/end-session/", idp.endSession)
 	mux.HandleFunc("GET /api/v3/core/applications/", idp.apps)
+	idp.registerSetup(mux)
 	mux.HandleFunc("GET /api/v3/core/users/{$}", idp.usersAPI)
 	mux.HandleFunc("GET /api/v3/core/users/me/", idp.me)
 	t.Cleanup(idp.Server.Close)
@@ -198,7 +202,10 @@ func (i *IdP) token(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		id, secret = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
 	}
-	if id != i.ClientID || secret != i.ClientSecret {
+	i.mu.Lock()
+	wantID, wantSecret := i.ClientID, i.ClientSecret
+	i.mu.Unlock()
+	if id != wantID || secret != wantSecret {
 		writeJSON(w, 401, map[string]string{"error": "invalid_client"})
 		return
 	}
@@ -263,7 +270,11 @@ func (i *IdP) endSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (i *IdP) apiAuth(w http.ResponseWriter, r *http.Request) bool {
-	if r.Header.Get("Authorization") != "Bearer "+i.APIToken {
+	i.mu.Lock()
+	ok := r.Header.Get("Authorization") == "Bearer "+i.APIToken ||
+		(i.SetupToken != "" && r.Header.Get("Authorization") == "Bearer "+i.SetupToken)
+	i.mu.Unlock()
+	if !ok {
 		writeJSON(w, 403, map[string]string{"detail": "Token invalid/expired"})
 		return false
 	}
@@ -307,6 +318,10 @@ func (i *IdP) apps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	if q.Get("for_user") == "" {
+		i.list(w, r, "applications")
+		return
+	}
 	pk, err := strconv.ParseInt(q.Get("for_user"), 10, 64)
 	if err != nil {
 		writeJSON(w, 400, map[string]string{"for_user": "User not found"})
@@ -358,6 +373,11 @@ func (i *IdP) usersAPI(w http.ResponseWriter, r *http.Request) {
 	var all []any
 	if u, ok := i.users[name]; ok {
 		all = append(all, map[string]any{"pk": u.PK, "username": u.Username, "uid": u.Sub})
+	}
+	for _, o := range i.setup.objs["users"] {
+		if o["username"] == name {
+			all = append(all, o)
+		}
 	}
 	i.mu.Unlock()
 	writeJSON(w, 200, paginate(all, 1, 100, false))

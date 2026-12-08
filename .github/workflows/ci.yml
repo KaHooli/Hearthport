@@ -85,6 +85,35 @@ jobs:
           go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
           "$(go env GOPATH)/bin/sqlc" diff
 
+  # Proves "Set up with Authentik", the blueprint and a real sign-in against
+  # Authentik itself (PLAN.md §4.2). Uses the spike stack's Authentik services.
+  authentik:
+    name: authentik
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: start Authentik
+        run: docker compose -f deploy/dev/compose.spike.yml up -d postgres authentik authentik-worker
+      - name: wait for Authentik
+        run: |
+          for i in $(seq 1 120); do
+            curl -fsS http://127.0.0.1:9000/-/health/ready/ >/dev/null && exit 0
+            sleep 3
+          done
+          echo "Authentik didn't become ready"; exit 1
+      - name: end-to-end test
+        env:
+          HP_E2E_AUTHENTIK_URL: http://127.0.0.1:9000
+          HP_E2E_AUTHENTIK_TOKEN: dev-bootstrap-token-0123456789abcdef
+        run: go test -tags authentik_e2e -run TestAuthentikE2E -v -count=1 -timeout 20m ./internal/web/
+      - name: Authentik logs
+        if: failure()
+        run: docker compose -f deploy/dev/compose.spike.yml logs --tail 300 authentik authentik-worker
+
   docker:
     name: docker
     runs-on: ubuntu-latest

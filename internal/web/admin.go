@@ -124,6 +124,10 @@ func (s *Server) authPage(w http.ResponseWriter, r *http.Request) {
 // renderAuth shows the auth page. form overrides the stored values (to
 // redisplay a rejected submission).
 func (s *Server) renderAuth(w http.ResponseWriter, r *http.Request, status int, form *authForm, errMsg, notice string) {
+	s.renderAuthWith(w, r, status, form, errMsg, notice, nil)
+}
+
+func (s *Server) renderAuthWith(w http.ResponseWriter, r *http.Request, status int, form *authForm, errMsg, notice string, extra map[string]any) {
 	ctx := r.Context()
 	s.OIDC.Invalidate()
 	a, err := s.OIDC.Active(ctx)
@@ -131,6 +135,7 @@ func (s *Server) renderAuth(w http.ResponseWriter, r *http.Request, status int, 
 		s.dbError(w, r, err)
 		return
 	}
+	data0 := map[string]any{"ManualOpen": form != nil}
 	if form == nil {
 		src := a.Draft
 		if src == nil {
@@ -155,6 +160,18 @@ func (s *Server) renderAuth(w http.ResponseWriter, r *http.Request, status int, 
 		data["Notice"] = "Sign-in with Authentik is now on. Local sign-in is off unless HEARTHPORT_ENABLE_LOCAL_LOGIN is set."
 	case "discarded":
 		data["Notice"] = "Draft discarded."
+	}
+	for k, v := range data0 {
+		data[k] = v
+	}
+	if a.Draft == nil && a.Confirmed == nil && data0["ManualOpen"] == false {
+		data["SetupOpen"] = true
+	}
+	for k, v := range extra {
+		data[k] = v
+	}
+	if _, ok := data["Setup"]; !ok {
+		data["Setup"] = setupForm{AKURL: defaultAKURL(a)}
 	}
 	s.render(w, r, status, "admin_auth", data)
 }
