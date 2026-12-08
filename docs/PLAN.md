@@ -753,6 +753,7 @@ Uploaded files (logo, service icons) are stored in the database rather than on d
 | `HEARTHPORT_SECRET_KEY` / `_FILE` | auto-generated to `/data/secret.key` | Key for at-rest encryption and cookie signing. Recommended with PostgreSQL (§7.1) |
 | `HEARTHPORT_TRUSTED_PROXIES` | — | CIDRs whose `X-Forwarded-*` headers are trusted |
 | `HEARTHPORT_SESSION_TTL` | `12h` | Absolute session lifetime |
+| `HEARTHPORT_SESSION_IDLE` | `2h` | Sign out after this long without a request (capped at the TTL) |
 | `HEARTHPORT_APP_CACHE_TTL` | `60s` | Per-user app list cache |
 | `HEARTHPORT_STATUS_INTERVAL` | `60s` | How often service status checks run (§5.3) |
 | `HEARTHPORT_INTEGRATION_TIMEOUT` | `5s` | Timeout for each integration API call |
@@ -790,53 +791,9 @@ Everything about OIDC and branding lives in the web UI, as required.
 
 ## 10. Docker packaging
 
-```dockerfile
-FROM golang:1.25 AS build
-WORKDIR /src
-COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/hearthport ./cmd/hearthport
+The [Dockerfile](../Dockerfile) is a multi-stage build: a static `CGO_ENABLED=0` binary (SQLite is the pure-Go `modernc.org/sqlite`) copied into `gcr.io/distroless/static-debian12:nonroot`. It runs as uid 65532, keeps state in `/data` (owned by that user, so a fresh named volume is writable), works with a read-only root filesystem, and has a `HEALTHCHECK` that runs `hearthport healthcheck`.
 
-FROM gcr.io/distroless/static:nonroot
-COPY --from=build /out/hearthport /hearthport
-VOLUME /data
-EXPOSE 8080
-USER nonroot
-HEALTHCHECK CMD ["/hearthport", "healthcheck"]
-ENTRYPOINT ["/hearthport"]
-```
-
-Example `docker-compose.yml`:
-```yaml
-services:
-  hearthport:
-    image: ghcr.io/kahooli/hearthport:latest
-    restart: unless-stopped
-    ports: ["8080:8080"]
-    environment:
-      HEARTHPORT_BASE_URL: https://portal.example.com
-      # HEARTHPORT_ENABLE_LOCAL_LOGIN: "true"   # break-glass only
-    volumes:
-      - ./data:/data
-```
-
-Example with PostgreSQL:
-```yaml
-services:
-  hearthport:
-    image: ghcr.io/kahooli/hearthport:latest
-    restart: unless-stopped
-    ports: ["8080:8080"]
-    environment:
-      HEARTHPORT_BASE_URL: https://portal.example.com
-      HEARTHPORT_DATABASE_URL_FILE: /run/secrets/hearthport_db_url
-      HEARTHPORT_SECRET_KEY_FILE: /run/secrets/hearthport_secret_key
-    secrets: [hearthport_db_url, hearthport_secret_key]
-secrets:
-  hearthport_db_url:
-    file: ./secrets/db_url            # postgres://hearthport:…@db.example.com:5432/hearthport?sslmode=verify-full
-  hearthport_secret_key:
-    file: ./secrets/secret_key        # e.g. output of: openssl rand -base64 32
-```
+Ready-to-use compose files are in [deploy/](../deploy/): `docker-compose.yml` (SQLite) and `docker-compose.postgres.yml` (PostgreSQL with file-based secrets).
 
 Multi-arch images (`linux/amd64`, `linux/arm64`) are published to GHCR by a GitHub Actions workflow on tags.
 

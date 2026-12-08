@@ -1,0 +1,11 @@
+{{template "head" .}}
+{{template "topbar" .}}
+<main id="main" class="page">
+  <h2>Account</h2>
+  <dl class="facts">
+    <dt>Username</dt><dd>{{.User.Username}}</dd>
+    <dt>Password</dt><dd>{{if .User.PasswordChangedAt}}changed {{.User.PasswordChangedAt.Format "2 Jan 2006 15:04 MST"}}{{else}}generated at startup{{end}}</dd>
+  </dl>
+  <p><a href="/admin/account/password">Change password</a></p>
+</main>
+{{template "foot" .}}

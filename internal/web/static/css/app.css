@@ -1,0 +1,151 @@
+/* Hearthport theme (PLAN.md §2.1). Colours are custom properties; dark and
+   light follow the system setting. No inline styles or scripts (CSP). */
+:root {
+  --navy: #142531;
+  --ember: #eab377;
+  --ivory: #fff6e8;
+  --sea-glass: #8fc8b0;
+
+  --bg: var(--ivory);
+  --surface: #ffffff;
+  --text: var(--navy);
+  --muted: #5b6670;
+  --border: #e6dccb;
+  --accent-text: #9a5418;  /* darker ember: 5.4:1 on ivory (WCAG AA) */
+  --accent-fill: var(--ember);
+  --on-accent: var(--navy);
+  --error: #a12a2a;
+  --error-bg: #fbe9e7;
+  --ok-bg: #e5f3ec;
+  --focus: #9a5418;
+  --radius: 10px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: var(--navy);
+    --surface: #1c3242;
+    --text: var(--ivory);
+    --muted: #a9b4bd;
+    --border: #2c4557;
+    --accent-text: var(--ember);
+    --accent-fill: var(--ember);
+    --on-accent: var(--navy);
+    --error: #f2a0a0;
+    --error-bg: #3a2229;
+    --ok-bg: #1f3a35;
+    --focus: var(--ember);
+    color-scheme: dark;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+a { color: var(--accent-text); }
+a:hover { text-decoration-thickness: 2px; }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.skip-link { position: absolute; left: -999px; top: 0; }
+.skip-link:focus { left: 1rem; top: 1rem; background: var(--surface); padding: .5rem 1rem; z-index: 10; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* Centered card pages: login, change password, errors. */
+.center {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 2rem 1rem;
+}
+
+.card {
+  width: 100%;
+  max-width: 26rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2rem;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+}
+
+.brand { text-align: center; margin-bottom: 1.5rem; }
+.brand img { width: 72px; height: 72px; }
+.brand h1 { margin: .5rem 0 0; font-size: 1.75rem; letter-spacing: .01em; }
+.tagline { margin: .25rem 0 0; color: var(--muted); }
+
+.mark-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  .mark-light { display: none; }
+  .mark-dark { display: inline; }
+}
+
+h2 { font-size: 1.25rem; margin: 0 0 1rem; }
+
+form { display: grid; gap: 1rem; }
+label { display: grid; gap: .35rem; font-weight: 600; }
+.hint { font-weight: 400; color: var(--muted); font-size: .9rem; }
+
+input[type="text"], input[type="password"] {
+  width: 100%;
+  font: inherit;
+  padding: .6rem .75rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+button, .button {
+  font: inherit;
+  font-weight: 600;
+  padding: .65rem 1rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  text-align: center;
+  display: inline-block;
+}
+.button-primary { background: var(--accent-fill); color: var(--on-accent); }
+.button-primary:hover { filter: brightness(1.05); }
+.button-link { background: none; border: none; color: var(--accent-text); padding: 0; text-decoration: underline; }
+
+.alert { border-radius: 6px; padding: .75rem 1rem; margin-bottom: 1rem; }
+.alert-error { background: var(--error-bg); color: var(--error); }
+.alert-ok { background: var(--ok-bg); }
+.alert strong { display: block; }
+
+/* Signed-in shell. Phase 3 adds the category menu (§5.2). */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: .75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.topbar .logo { display: flex; align-items: center; gap: .5rem; color: inherit; text-decoration: none; font-weight: 700; }
+.topbar .logo img { width: 32px; height: 32px; }
+.topbar nav { display: flex; align-items: center; gap: 1rem; }
+.topbar form { display: inline; }
+
+main.page { max-width: 48rem; margin: 0 auto; padding: 2rem 1.25rem; }
+
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1.25rem; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; }
+
+footer.small { text-align: center; color: var(--muted); font-size: .85rem; margin-top: 1.5rem; }

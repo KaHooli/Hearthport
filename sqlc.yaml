@@ -1,0 +1,29 @@
+# Generates typed Go for each database from its own schema and queries.
+# Run `make sqlc` (or `sqlc generate`) after changing a migration or query.
+version: "2"
+sql:
+  - engine: sqlite
+    schema: internal/store/sqlite/migrations
+    queries: internal/store/sqlite/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/store/sqlite/db
+  - engine: postgresql
+    schema: internal/store/postgres/migrations
+    queries: internal/store/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/store/postgres/db
+        sql_package: pgx/v5
+        overrides:
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              type: time.Time
+              pointer: true
+          - db_type: jsonb
+            go_type: string

@@ -1,0 +1,9 @@
+{{template "head" .}}
+<main id="main" class="center">
+  <div class="card">
+    {{template "brand" .}}
+    <div class="alert alert-error" role="alert"><strong>{{.Status}} {{.StatusText}}</strong>{{.Error}}</div>
+    <p><a href="/">Back to Hearthport</a></p>
+  </div>
+</main>
+{{template "foot" .}}
