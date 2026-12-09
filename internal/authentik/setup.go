@@ -199,7 +199,7 @@ func notSuperuser(username string) string {
 		who = `This is the token of "hearthport-discovery", Hearthport's read-only discovery account`
 	}
 	return who + ", so it can't create the provider, application and groups. " +
-		"Sign in to Authentik as a superuser (such as akadmin), open Directory → Tokens and App passwords → Create, " +
+		"Sign in to Authentik as a superuser (such as akadmin), open Directory → Tokens and App passwords → New Token, " +
 		"choose Intent: API, set an expiry an hour or so away, then copy the key and paste it here. " +
 		"Delete that token in Authentik once setup has finished."
 }
