@@ -139,3 +139,24 @@ func TestSetupUnknownAdminAndGroups(t *testing.T) {
 		t.Fatalf("steps = %+v", steps)
 	}
 }
+
+// A token that Authentik accepts but that isn't a superuser's (here the
+// discovery account's) must stop before any change, with a plain explanation.
+func TestSetupNeedsSuperuserToken(t *testing.T) {
+	idp := setupIdP(t)
+	c := authentik.New(idp.BaseURL(), idp.APIToken, idp.Server.Client())
+	steps, res, err := c.RunSetup(ctx, authentik.SetupInput{BaseURL: "https://hp.example"})
+	if err == nil || res != nil {
+		t.Fatal("setup succeeded with a non-superuser token")
+	}
+	if len(steps) != 1 || steps[0].Name != "Reach Authentik" || steps[0].OK {
+		t.Fatalf("steps = %+v", steps)
+	}
+	d := steps[0].Detail
+	if !strings.Contains(d, "hearthport-discovery") || !strings.Contains(d, "superuser") || !strings.Contains(d, "Tokens and App passwords") {
+		t.Errorf("detail doesn't explain the fix: %q", d)
+	}
+	if n := idp.SetupState().Creates; n != 0 {
+		t.Errorf("%d objects created with a non-superuser token", n)
+	}
+}

@@ -20,7 +20,13 @@
 
   <details class="method"{{if .SetupOpen}} open{{end}}>
     <summary>Set up with Authentik <span class="badge">recommended</span></summary>
-    <p>Hearthport creates the provider, application, groups and discovery account in Authentik for you. It needs a <strong>one-time API token</strong> from an Authentik superuser (<em>Directory → Tokens and App passwords</em>, intent API, a short expiry). The token is used for this run only and never stored. Delete it in Authentik afterwards.</p>
+    <p>Hearthport creates the provider, application, groups and discovery account in Authentik for you. It needs a <strong>one-time API token from an Authentik superuser</strong>:</p>
+    <ol>
+      <li>Sign in to Authentik as a superuser, such as <code>akadmin</code>.</li>
+      <li>Open <em>Directory → Tokens and App passwords → Create</em>. Choose <strong>Intent: API</strong> and set an expiry an hour or so away.</li>
+      <li>Copy the token's key (<em>Copy</em> in its row) and paste it below.</li>
+    </ol>
+    <p class="hint">The token is used for this run only and never stored; delete it in Authentik afterwards. A token of a normal account, or of <code>hearthport-discovery</code>, can't create these objects.</p>
     {{with .Setup.Steps}}<ul class="checks" aria-label="Setup steps">{{range .}}<li class="{{if .OK}}ok{{else}}fail{{end}}"><span class="visually-hidden">{{if .OK}}Done:{{else}}Failed:{{end}}</span><strong>{{.Name}}</strong>{{if .Detail}}: {{.Detail}}{{end}}</li>{{end}}</ul>{{end}}
     <form method="post" action="/admin/auth/setup">
       <input type="hidden" name="csrf" value="{{.CSRF}}">

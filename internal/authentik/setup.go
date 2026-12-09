@@ -128,6 +128,9 @@ func (c *Client) RunSetup(ctx context.Context, in SetupInput) ([]Step, *SetupRes
 			st := Step{Name: s.name, Status: StatusOf(err)}
 			var ae *Error
 			switch {
+			case errors.As(err, &ae) && (ae.Status == http.StatusForbidden || ae.Status == http.StatusUnauthorized):
+				st.Detail = fmt.Sprintf("Authentik refused this step (HTTP %d): the token's account isn't allowed to make this change. "+
+					"Setup needs an API token from an Authentik superuser", ae.Status)
 			case errors.As(err, &ae):
 				st.Detail = ae.Error()
 			case errors.Is(err, errSetup):
@@ -166,10 +169,39 @@ func (r *setupRun) reach(ctx context.Context) (string, error) {
 		return "", err
 	}
 	r.res.Version = v.Current
+
+	// Any token can read the version, so check whose token this is before
+	// the first change: setup creates keys, providers, roles and tokens,
+	// which only a superuser may do.
+	var me struct {
+		User struct {
+			Username    string `json:"username"`
+			IsSuperuser bool   `json:"is_superuser"`
+		} `json:"user"`
+	}
+	if err := r.c.Do(ctx, http.MethodGet, "/core/users/me/", nil, nil, &me); err != nil {
+		return "", err
+	}
+	if !me.User.IsSuperuser {
+		return "", failf("%s", notSuperuser(me.User.Username))
+	}
 	if VersionLess(v.Current, OldestTested) {
 		return fmt.Sprintf("version %s; older than %s, the oldest Hearthport was tested with", v.Current, OldestTested), nil
 	}
 	return "version " + v.Current, nil
+}
+
+// notSuperuser explains, in the admin's terms, why a token can't run setup
+// and how to get one that can.
+func notSuperuser(username string) string {
+	who := fmt.Sprintf("This token belongs to %q, which isn't an Authentik superuser", username)
+	if username == "hearthport-discovery" {
+		who = `This is the token of "hearthport-discovery", Hearthport's read-only discovery account`
+	}
+	return who + ", so it can't create the provider, application and groups. " +
+		"Sign in to Authentik as a superuser (such as akadmin), open Directory → Tokens and App passwords → Create, " +
+		"choose Intent: API, set an expiry an hour or so away, then copy the key and paste it here. " +
+		"Delete that token in Authentik once setup has finished."
 }
 
 // VersionLess compares Authentik versions like 2026.8.3 by year and minor.
