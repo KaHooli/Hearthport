@@ -36,15 +36,19 @@
       <label>One-time API token
         <input type="password" name="setup_token" autocomplete="off" required>
       </label>
-      <label>Your Authentik username <span class="hint">(optional)</span>
+      <label>Your Authentik username
         <input type="text" name="admin_username" value="{{.Setup.AdminUsername}}" spellcheck="false" autocapitalize="none">
-        <span class="hint">Added to <code>hearthport-admins</code>, so you can pass the test and keep admin access.</span>
+        <span class="hint">Your username, not your email address. With the default admin group you're added to <code>hearthport-admins</code>; with your own admin groups, setup checks you're in one. Either way you can then pass the test.</span>
       </label>
       <label>Groups that may use Hearthport <span class="hint">(optional)</span>
         <input type="text" name="user_groups" value="{{.Setup.UserGroups}}" placeholder="hearthport-users" spellcheck="false">
         <span class="hint">Existing Authentik groups, separated by commas. Leave empty to create <code>hearthport-users</code>.</span>
       </label>
-      <button type="submit" class="button-primary"{{if not .HasBaseURL}} disabled{{end}}>Set up Authentik</button>
+      <label>Admin groups <span class="hint">(optional)</span>
+        <input type="text" name="setup_admin_groups" value="{{.Setup.AdminGroups}}" placeholder="hearthport-admins" spellcheck="false">
+        <span class="hint">Existing Authentik groups whose members become Hearthport admins, separated by commas. Setup binds them to Hearthport but doesn't change who's in them. Leave empty to create <code>hearthport-admins</code>.</span>
+      </label>
+      <button type="submit" class="button-primary" data-busy-label="Setting up… this takes a few seconds"{{if not .HasBaseURL}} disabled{{end}}>Set up Authentik</button>
     </form>
   </details>
 
@@ -113,6 +117,7 @@
   {{if .Draft}}
   <h3 id="test">Test &amp; confirm</h3>
   <p>The test signs you in with the draft settings. It passes when you are in an admin group and the API token can see your apps, including Hearthport itself.</p>
+  <p class="hint">If Authentik shows "Permission denied" (for example "Policy binding … returned result 'False'"), your Authentik user isn't in any group bound to Hearthport. Add it to an admin group in Authentik, under Directory → Groups, and run the test again.</p>
   {{with .Test}}
     {{if .Error}}<div class="alert alert-error" role="alert"><strong>The last test failed ({{fmtTime .At}}).</strong> {{.Error}}</div>
     {{else}}

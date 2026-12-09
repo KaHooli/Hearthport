@@ -378,6 +378,14 @@ func (i *IdP) usersAPI(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("username")
 	i.mu.Lock()
 	var all []any
+	if g := r.URL.Query().Get("groups_by_pk"); g != "" {
+		for _, pk := range i.setup.GroupUsers[g] {
+			all = append(all, map[string]any{"pk": pk})
+		}
+		i.mu.Unlock()
+		writeJSON(w, 200, paginate(all, 1, 100, false))
+		return
+	}
 	if u, ok := i.users[name]; ok {
 		all = append(all, map[string]any{"pk": u.PK, "username": u.Username, "uid": u.Sub})
 	}

@@ -115,3 +115,24 @@ func TestBlueprintDownload(t *testing.T) {
 		t.Fatal("auth page shows a generated secret")
 	}
 }
+
+// Existing admin groups from the setup form end up as the draft's admin
+// groups, and a warning shows when nobody can pass the test.
+func TestSetupWithExistingAdminGroups(t *testing.T) {
+	h := newHarness(t, nil)
+	h.withBaseURL()
+	idp := newIdP(t, h)
+	admin := h.adminClient()
+	tok := csrfRE.FindStringSubmatch(h.do(admin, "GET", "/admin/auth", nil).body)[1]
+
+	idp.SetupState().AddGroup("family-admins")
+	r := h.do(admin, "POST", "/admin/auth/setup", url.Values{"csrf": {tok}, "ak_url": {idp.BaseURL()},
+		"setup_token": {idp.SetupToken}, "setup_admin_groups": {"family-admins"}})
+	if r.status != http.StatusOK || !strings.Contains(r.body, "Nobody is in family-admins yet") {
+		t.Fatalf("setup: %d\n%s", r.status, r.body)
+	}
+	d, err := h.st.GetOIDCConfig(context.Background(), store.OIDCDraft)
+	if err != nil || d.AdminGroupsJSON != `["family-admins"]` {
+		t.Fatalf("draft admin groups = %q, %v", d.AdminGroupsJSON, err)
+	}
+}
