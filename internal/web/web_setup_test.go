@@ -29,7 +29,7 @@ func TestSetupWithAuthentik(t *testing.T) {
 	idp.SetupState().Fail = "/core/applications/"
 	r := h.do(admin, "POST", "/admin/auth/setup", url.Values{"csrf": {tok}, "ak_url": {idp.BaseURL()},
 		"setup_token": {idp.SetupToken}, "admin_username": {"alice"}})
-	if r.status != http.StatusBadGateway || !strings.Contains(r.body, "Setup stopped at “Application”") ||
+	if r.status != http.StatusFailedDependency || !strings.Contains(r.body, "Setup stopped at “Application”") ||
 		!strings.Contains(r.body, "HTTP 500") || strings.Contains(r.body, "internal detail") || strings.Contains(r.body, idp.SetupToken) {
 		t.Fatalf("failed setup: %d\n%s", r.status, r.body)
 	}

@@ -164,7 +164,10 @@ func (r *setupRun) reach(ctx context.Context) (string, error) {
 	}
 	if err := r.c.Do(ctx, http.MethodGet, "/admin/version/", nil, nil, &v); err != nil {
 		if s := StatusOf(err); s == http.StatusForbidden || s == http.StatusUnauthorized {
-			return "", failf("Authentik refused the token (HTTP %d). Use a token of a superuser, with intent API", s)
+			// Any valid API token may read the version, so this token isn't valid at all.
+			return "", failf("Authentik didn't accept this token (HTTP %d): it's expired, mistyped, or not an API token. "+
+				"In Directory → Tokens and App passwords, use the copy icon in the token's row to copy its key "+
+				"(not the identifier), and check its intent is API and it hasn't expired", s)
 		}
 		return "", err
 	}

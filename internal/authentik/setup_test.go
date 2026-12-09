@@ -122,7 +122,7 @@ func TestSetupRejectsBadToken(t *testing.T) {
 	idp := setupIdP(t)
 	c := authentik.New(idp.BaseURL(), "wrong", idp.Server.Client())
 	steps, _, err := c.RunSetup(ctx, authentik.SetupInput{BaseURL: "https://hp.example"})
-	if err == nil || len(steps) != 1 || !strings.Contains(steps[0].Detail, "refused the token") {
+	if err == nil || len(steps) != 1 || !strings.Contains(steps[0].Detail, "didn't accept this token") {
 		t.Fatalf("steps = %+v, err = %v", steps, err)
 	}
 }
