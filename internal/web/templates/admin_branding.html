@@ -26,6 +26,19 @@
       <span class="hint">One per line, as <code>Label | https://address</code>. At most 8.</span>
     </label>
     <fieldset>
+      <legend>Sign-in button</legend>
+      <label>Name
+        <input type="text" name="sso_name" value="{{.B.SSOName}}" maxlength="40" placeholder="Authentik">
+        <span class="hint">The button on the sign-in page reads <em>Sign in with {{if .B.SSOName}}{{.B.SSOName}}{{else}}Authentik{{end}}</em>. Shown once Authentik sign-in is on.</span>
+      </label>
+      <label>Icon
+        <input type="file" name="sso_icon" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml">
+        <span class="hint">Shown on the button. Square works best; PNG, JPEG, GIF, WebP or SVG, at most 512 KB. Leave empty to keep the current one.</span>
+      </label>
+      {{if .B.SSOIconID}}<div class="logo-preview"><img class="sso-icon" src="/branding/icon/{{.B.SSOIconID}}" alt="Current icon">
+        <label class="inline"><input type="checkbox" name="remove_sso_icon" value="1"> Remove the icon</label></div>{{end}}
+    </fieldset>
+    <fieldset>
       <legend>Accent colour</legend>
       <label class="inline"><input type="color" name="theme_color" value="{{if .B.ThemeColor}}{{.B.ThemeColor}}{{else}}#eab377{{end}}"> Buttons and highlights</label>
       <label class="inline"><input type="checkbox" name="theme_default" value="1"{{if not .B.ThemeColor}} checked{{end}}> Use Hearthport's ember</label>

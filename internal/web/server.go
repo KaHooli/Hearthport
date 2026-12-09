@@ -71,7 +71,8 @@ func (s *Server) Handler() http.Handler {
 	r.Get("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, s.assets.url("brand/favicon.ico"), http.StatusMovedPermanently)
 	})
-	r.Get("/branding/logo/{id}", s.serveLogo)
+	r.Get("/branding/logo/{id}", s.serveUpload(uploadLogo))
+	r.Get("/branding/icon/{id}", s.serveUpload(uploadSSOIcon))
 	r.Get("/branding/theme.css", s.serveTheme)
 
 	r.Group(func(r chi.Router) {

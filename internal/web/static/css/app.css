@@ -154,6 +154,9 @@ footer.small { text-align: center; color: var(--muted); font-size: .85rem; margi
 .logo-custom { max-height: 72px; max-width: 220px; width: auto; height: auto; }
 .topbar .logo .logo-custom { max-height: 32px; max-width: 140px; }
 .button-block { display: block; width: 100%; }
+.button-sso { display: flex; align-items: center; justify-content: center; gap: .55rem; }
+.sso-icon { width: 1.4em; height: 1.4em; object-fit: contain; flex: none; }
+.logo-preview .sso-icon { width: 2.5rem; height: 2.5rem; }
 .message { margin-bottom: 1.25rem; }
 .message > :first-child { margin-top: 0; }
 .message > :last-child { margin-bottom: 0; }

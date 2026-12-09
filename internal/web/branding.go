@@ -38,7 +38,10 @@ const (
 	maxFooterLinks = 8
 	maxLinkLabel   = 40
 	maxLogoBytes   = 512 << 10
+	maxSSOName     = 40
 	uploadLogo     = "logo"
+	uploadSSOIcon  = "sso_icon"
+	defaultSSOName = "Authentik"
 )
 
 // FooterLink is one link under the login form.
@@ -54,6 +57,8 @@ type Branding struct {
 	FooterLinks []FooterLink `json:"footer_links,omitempty"`
 	ThemeColor  string       `json:"theme_color,omitempty"` // #rrggbb
 	LogoID      int64        `json:"logo_id,omitempty"`
+	SSOName     string       `json:"sso_name,omitempty"`    // "Sign in with <name>"
+	SSOIconID   int64        `json:"sso_icon_id,omitempty"` // icon on that button
 }
 
 // brandView is Branding prepared for templates.
@@ -65,6 +70,8 @@ type brandView struct {
 	LogoURL     string
 	ThemeURL    string
 	ThemeColor  string
+	SSOLabel    string // the sign-in button reads "Sign in with <SSOLabel>"
+	SSOIconURL  string
 }
 
 // brandCache keeps the rendered branding briefly, so pages don't hit the
@@ -130,7 +137,14 @@ func (s *Server) brand(ctx context.Context) *brandView {
 			return s.brandCache.view
 		}
 	}
-	v := &brandView{Title: "Hearthport", MessageHTML: renderMarkdown(b.MessageMD), FooterLinks: b.FooterLinks, ThemeColor: b.ThemeColor}
+	v := &brandView{Title: "Hearthport", MessageHTML: renderMarkdown(b.MessageMD), FooterLinks: b.FooterLinks, ThemeColor: b.ThemeColor,
+		SSOLabel: defaultSSOName}
+	if b.SSOName != "" {
+		v.SSOLabel = b.SSOName
+	}
+	if b.SSOIconID != 0 {
+		v.SSOIconURL = "/branding/icon/" + strconv.FormatInt(b.SSOIconID, 10)
+	}
 	if b.Title != "" {
 		v.Title, v.Custom = b.Title, true
 	}
@@ -151,17 +165,23 @@ func (s *Server) invalidateBrand() {
 	s.brandCache.mu.Unlock()
 }
 
-// serveLogo serves an uploaded logo. Uploads are immutable (a new logo gets
-// a new ID), so they can be cached for a long time. SVGs are served with a
-// sandboxing CSP so a script inside one can't run if opened directly.
-func (s *Server) serveLogo(w http.ResponseWriter, r *http.Request) {
+// serveUpload returns a handler for uploaded branding images of one kind
+// (the logo, or the sign-in button's icon). Uploads are immutable (a new
+// image gets a new ID), so they can be cached for a long time. SVGs are
+// served with a sandboxing CSP so a script inside one can't run if opened
+// directly.
+func (s *Server) serveUpload(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { s.serveUploadKind(w, r, kind) }
+}
+
+func (s *Server) serveUploadKind(w http.ResponseWriter, r *http.Request, kind string) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil {
 		s.errorPage(w, r, http.StatusNotFound, "")
 		return
 	}
 	u, err := s.Store.GetUpload(r.Context(), id)
-	if err != nil || u.Kind != uploadLogo {
+	if err != nil || u.Kind != kind {
 		s.errorPage(w, r, http.StatusNotFound, "")
 		return
 	}
@@ -288,6 +308,8 @@ func (s *Server) saveBranding(w http.ResponseWriter, r *http.Request) {
 		MessageMD:  strings.ReplaceAll(r.FormValue("message"), "\r\n", "\n"),
 		ThemeColor: strings.ToLower(strings.TrimSpace(r.FormValue("theme_color"))),
 		LogoID:     cur.LogoID,
+		SSOName:    strings.TrimSpace(r.FormValue("sso_name")),
+		SSOIconID:  cur.SSOIconID,
 	}
 	linksText := r.FormValue("footer_links")
 	fail := func(msg string) {
@@ -313,52 +335,96 @@ func (s *Server) saveBranding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	oldLogo := cur.LogoID
+	if utf8.RuneCountInString(nb.SSOName) > maxSSOName {
+		fail(fmt.Sprintf("The sign-in button's name can be at most %d characters.", maxSSOName))
+		return
+	}
+
+	oldLogo, oldIcon := cur.LogoID, cur.SSOIconID
 	if r.FormValue("remove_logo") == "1" {
 		nb.LogoID = 0
 	}
-	if f, hdr, err := r.FormFile("logo"); err == nil {
-		defer f.Close()
-		if hdr.Size > maxLogoBytes {
-			fail(fmt.Sprintf("The logo can be at most %d KB.", maxLogoBytes>>10))
+	if r.FormValue("remove_sso_icon") == "1" {
+		nb.SSOIconID = 0
+	}
+	// Store new images only once everything else is valid, so a rejected
+	// form leaves no orphaned upload behind.
+	var newIDs []int64
+	for _, up := range []struct {
+		field, kind, what string
+		dst               *int64
+	}{{"logo", uploadLogo, "logo", &nb.LogoID}, {"sso_icon", uploadSSOIcon, "icon", &nb.SSOIconID}} {
+		id, msg := s.readImageUpload(r, up.field, up.kind, up.what)
+		if msg != "" {
+			s.dropUploads(ctx, newIDs)
+			nb.LogoID, nb.SSOIconID = cur.LogoID, cur.SSOIconID
+			fail(msg)
 			return
 		}
-		b, err := io.ReadAll(io.LimitReader(f, maxLogoBytes+1))
-		if err != nil || len(b) > maxLogoBytes {
-			fail(fmt.Sprintf("The logo can be at most %d KB.", maxLogoBytes>>10))
-			return
+		if id != 0 {
+			*up.dst = id
+			newIDs = append(newIDs, id)
 		}
-		ct, ok := sniffLogo(b)
-		if !ok {
-			fail("The logo must be a PNG, JPEG, GIF, WebP or SVG image.")
-			return
-		}
-		sum := sha256.Sum256(b)
-		id, err := s.Store.CreateUpload(ctx, store.Upload{Kind: uploadLogo, ContentType: ct, Bytes: b,
-			SHA256: hex.EncodeToString(sum[:]), CreatedAt: time.Now()})
-		if err != nil {
-			s.Log.Error("storing logo", "err", err)
-			fail("Couldn't store the logo because of a server error.")
-			return
-		}
-		nb.LogoID = id
-	} else if !errors.Is(err, http.ErrMissingFile) {
-		fail("Couldn't read the uploaded logo.")
-		return
 	}
 
 	raw, _ := json.Marshal(nb)
 	if err := s.Store.SetSetting(ctx, settingBranding, string(raw)); err != nil {
 		s.Log.Error("saving branding", "err", err)
+		s.dropUploads(ctx, newIDs)
+		nb.LogoID, nb.SSOIconID = cur.LogoID, cur.SSOIconID
 		fail("Couldn't save because of a server error.")
 		return
 	}
-	if oldLogo != 0 && oldLogo != nb.LogoID {
-		if err := s.Store.DeleteUpload(ctx, oldLogo); err != nil {
-			s.Log.Warn("deleting old logo", "err", err)
+	for _, old := range [][2]int64{{oldLogo, nb.LogoID}, {oldIcon, nb.SSOIconID}} {
+		if old[0] != 0 && old[0] != old[1] {
+			s.dropUploads(ctx, []int64{old[0]})
 		}
 	}
 	s.invalidateBrand()
-	s.auditLog(r, actor(sessionFrom(r)), "branding.saved", map[string]any{"logo_changed": oldLogo != nb.LogoID})
+	s.auditLog(r, actor(sessionFrom(r)), "branding.saved", map[string]any{
+		"logo_changed": oldLogo != nb.LogoID, "sso_icon_changed": oldIcon != nb.SSOIconID})
 	http.Redirect(w, r, "/admin/branding?saved=1", http.StatusSeeOther)
+}
+
+// readImageUpload stores the image posted in field, if any, as an upload of
+// kind. It returns the new upload's ID (0 when no file was sent), or a
+// message for the admin.
+func (s *Server) readImageUpload(r *http.Request, field, kind, what string) (int64, string) {
+	f, hdr, err := r.FormFile(field)
+	if errors.Is(err, http.ErrMissingFile) {
+		return 0, ""
+	}
+	if err != nil {
+		return 0, "Couldn't read the uploaded " + what + "."
+	}
+	defer f.Close()
+	tooBig := fmt.Sprintf("The %s can be at most %d KB.", what, maxLogoBytes>>10)
+	if hdr.Size > maxLogoBytes {
+		return 0, tooBig
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxLogoBytes+1))
+	if err != nil || len(b) > maxLogoBytes {
+		return 0, tooBig
+	}
+	ct, ok := sniffLogo(b)
+	if !ok {
+		return 0, "The " + what + " must be a PNG, JPEG, GIF, WebP or SVG image."
+	}
+	sum := sha256.Sum256(b)
+	id, err := s.Store.CreateUpload(r.Context(), store.Upload{Kind: kind, ContentType: ct, Bytes: b,
+		SHA256: hex.EncodeToString(sum[:]), CreatedAt: time.Now()})
+	if err != nil {
+		s.Log.Error("storing "+what, "err", err)
+		return 0, "Couldn't store the " + what + " because of a server error."
+	}
+	return id, ""
+}
+
+// dropUploads deletes uploads that are no longer referenced.
+func (s *Server) dropUploads(ctx context.Context, ids []int64) {
+	for _, id := range ids {
+		if err := s.Store.DeleteUpload(ctx, id); err != nil {
+			s.Log.Warn("deleting upload", "id", id, "err", err)
+		}
+	}
 }

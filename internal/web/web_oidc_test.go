@@ -267,6 +267,70 @@ func TestOverrideOffersBoth(t *testing.T) {
 	expect(t, h.login(h.newClient(), "admin", adminPw), http.StatusSeeOther, "/")
 }
 
+// The sign-in button can carry the household's own SSO name and icon.
+func TestSSOButtonBranding(t *testing.T) {
+	h := newHarness(t, map[string]string{"HEARTHPORT_ENABLE_LOCAL_LOGIN": "true"})
+	h.withBaseURL()
+	idp := newIdP(t, h)
+	admin := h.adminClient()
+	tok := h.csrf(admin, "/admin/auth")
+	expect(t, h.do(admin, "POST", "/admin/auth", authValues(idp, tok)), http.StatusSeeOther, "/admin/auth?done=saved")
+	idp.SignInAs("alice")
+	h.follow(admin, h.do(admin, "POST", "/admin/auth/test", url.Values{"csrf": {tok}}))
+	expect(t, h.do(admin, "POST", "/admin/auth/confirm", url.Values{"csrf": {tok}}), http.StatusSeeOther, "/admin/auth?done=confirmed")
+
+	post := func(fields map[string]string, files map[string][]byte) resp {
+		fields["csrf"] = h.csrf(admin, "/admin/branding")
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		for k, v := range fields {
+			_ = mw.WriteField(k, v)
+		}
+		for field, b := range files {
+			fw, _ := mw.CreateFormFile(field, field+".png")
+			fw.Write(b)
+		}
+		mw.Close()
+		return h.postMultipart(admin, "/admin/branding", &buf, mw.FormDataContentType())
+	}
+
+	expect(t, post(map[string]string{"sso_name": strings.Repeat("x", 41)}, nil), http.StatusUnprocessableEntity, "")
+	// A bad icon is refused, and the logo sent with it isn't kept.
+	r := post(map[string]string{"sso_name": "Cavanagh Family SSO"}, map[string][]byte{"logo": pngBytes, "sso_icon": []byte("<html>no</html>")})
+	expect(t, r, http.StatusUnprocessableEntity, "")
+	if !strings.Contains(r.body, "The icon must be") || strings.Contains(r.body, "/branding/logo/") {
+		t.Fatalf("bad icon form:\n%s", r.body)
+	}
+	if b, _ := h.st.GetSetting(context.Background(), settingBranding); strings.Contains(b, "logo_id") {
+		t.Fatalf("branding saved despite the error: %s", b)
+	}
+
+	expect(t, post(map[string]string{"sso_name": "Cavanagh Family SSO"}, map[string][]byte{"sso_icon": pngBytes}), http.StatusSeeOther, "/admin/branding?saved=1")
+	login := h.do(h.newClient(), "GET", "/login", nil)
+	if !strings.Contains(login.body, "Sign in with Cavanagh Family SSO") || strings.Contains(login.body, "Sign in with Authentik") {
+		t.Fatalf("login page:\n%s", login.body)
+	}
+	icon := csrfLike(login.body, `<img class="sso-icon" src="(/branding/icon/\d+)" alt="">`)
+	if icon == "" {
+		t.Fatalf("no icon on the button:\n%s", login.body)
+	}
+	ir := h.do(h.newClient(), "GET", icon, nil)
+	if ir.status != 200 || ir.header.Get("Content-Type") != "image/png" || !strings.Contains(ir.header.Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("icon: %d %v", ir.status, ir.header)
+	}
+	// Each route serves only its own kind.
+	expect(t, h.do(h.newClient(), "GET", strings.Replace(icon, "/icon/", "/logo/", 1), nil), http.StatusNotFound, "")
+
+	// Removing the icon and clearing the name restores the default button
+	// and deletes the upload.
+	expect(t, post(map[string]string{"sso_name": "", "remove_sso_icon": "1"}, nil), http.StatusSeeOther, "/admin/branding?saved=1")
+	login = h.do(h.newClient(), "GET", "/login", nil)
+	if !strings.Contains(login.body, "Sign in with Authentik") || strings.Contains(login.body, "sso-icon") {
+		t.Fatalf("login page after reset:\n%s", login.body)
+	}
+	expect(t, h.do(h.newClient(), "GET", icon, nil), http.StatusNotFound, "")
+}
+
 func multipartForm(t *testing.T, fields map[string]string, file string, content []byte) (io.Reader, string) {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
