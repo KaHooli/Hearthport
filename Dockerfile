@@ -16,9 +16,9 @@ RUN mkdir -p /out/data && chown 65532:65532 /out/data && chmod 0700 /out/data
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/hearthport /hearthport
 COPY --from=build --chown=65532:65532 /out/data /data
-ENV HEARTHPORT_DATA_DIR=/data HEARTHPORT_LISTEN_ADDR=:8080
+ENV HEARTHPORT_DATA_DIR=/data HEARTHPORT_LISTEN_ADDR=:80
 VOLUME /data
-EXPOSE 8080
+EXPOSE 80
 USER 65532:65532
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["/hearthport", "healthcheck"]
 ENTRYPOINT ["/hearthport"]
