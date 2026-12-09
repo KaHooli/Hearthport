@@ -170,7 +170,8 @@ type App struct {
 // Endpoints that list one user's applications. Authentik 2026.11 moved the
 // per-user list to @accessible and made the plain list an ordinary
 // permission-filtered one that answers 403 to the discovery account; older
-// versions answer 404 to @accessible, which they read as an app slug.
+// versions read @accessible as an app slug and answer 404, or 403 to a token
+// without view_application.
 const (
 	appsAccessiblePath = "/core/applications/@accessible/"
 	appsLegacyPath     = "/core/applications/"
@@ -200,10 +201,19 @@ func (c *Client) AppsForUser(ctx context.Context, pk int64) ([]App, error) {
 		legacyApps.Delete(c.BaseURL)
 	}
 	apps, err := accessible()
-	if StatusOf(err) == http.StatusNotFound {
-		if apps, err = legacy(); err == nil {
+	switch StatusOf(err) {
+	case http.StatusNotFound, http.StatusForbidden:
+		// Before 2026.11, @accessible is an app lookup: a 404, or a 403 for
+		// a token without view_application (the discovery account).
+		old, lerr := legacy()
+		if lerr == nil {
 			legacyApps.Store(c.BaseURL, true)
+			return old, nil
 		}
+		if StatusOf(err) == http.StatusNotFound {
+			return nil, err
+		}
+		return nil, lerr
 	}
 	return apps, err
 }

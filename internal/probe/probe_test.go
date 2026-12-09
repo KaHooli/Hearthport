@@ -38,8 +38,8 @@ func TestAuthentikFollowsEmptyPages(t *testing.T) {
 			fmt.Fprint(w, `{"user":{"pk":9,"username":"sa"}}`)
 		case "/core/users/":
 			fmt.Fprint(w, `{"pagination":{"next":0},"results":[{"pk":5,"username":"alice"}]}`)
-		case "/core/applications/@accessible/": // Authentik before 2026.11
-			http.NotFound(w, req)
+		case "/core/applications/@accessible/": // Authentik 2026.8 refuses the discovery account
+			http.Error(w, "forbidden", http.StatusForbidden)
 		case "/core/applications/":
 			if req.URL.Query().Get("superuser_full_list") == "true" {
 				fmt.Fprint(w, `{"pagination":{"next":0},"results":[]}`)

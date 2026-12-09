@@ -53,7 +53,7 @@ func TestListStopsOnNonAdvancingNext(t *testing.T) {
 // fakeApps answers like Authentik: legacy (before 2026.11) serves the
 // per-user list from the plain list and 404s @accessible; newer versions
 // serve it from @accessible and 403 for_user on the plain list.
-func fakeApps(t *testing.T, legacy *bool, hits map[string]int) *httptest.Server {
+func fakeApps(t *testing.T, legacy *bool, legacyStatus int, hits map[string]int) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits[r.URL.Path]++
@@ -61,8 +61,8 @@ func fakeApps(t *testing.T, legacy *bool, hits map[string]int) *httptest.Server 
 		ok := `{"pagination":{"next":0},"results":[{"slug":"hearthport"}]}`
 		switch {
 		case r.URL.Path == "/api/v3"+appsAccessiblePath && *legacy:
-			w.WriteHeader(http.StatusNotFound)
-			w.Write([]byte(`{"detail":"No Application matches the given query."}`))
+			w.WriteHeader(legacyStatus)
+			w.Write([]byte(`{"detail":"no"}`))
 		case r.URL.Path == "/api/v3"+appsAccessiblePath:
 			w.Write([]byte(ok))
 		case r.URL.Path == "/api/v3"+appsLegacyPath && *legacy && r.URL.Query().Get("for_user") == "7":
@@ -77,10 +77,18 @@ func fakeApps(t *testing.T, legacy *bool, hits map[string]int) *httptest.Server 
 }
 
 func TestAppsForUserVersions(t *testing.T) {
+	// 2026.8 answers @accessible with 403 for the discovery account and 404
+	// for a superuser; both must fall back.
+	for _, st := range []int{http.StatusForbidden, http.StatusNotFound} {
+		t.Run(http.StatusText(st), func(t *testing.T) { testAppsForUserVersions(t, st) })
+	}
+}
+
+func testAppsForUserVersions(t *testing.T, legacyStatus int) {
 	ctx := context.Background()
 	legacy := false
 	hits := map[string]int{}
-	srv := fakeApps(t, &legacy, hits)
+	srv := fakeApps(t, &legacy, legacyStatus, hits)
 	c := New(srv.URL, "t", srv.Client())
 	acc, old := "/api/v3"+appsAccessiblePath, "/api/v3"+appsLegacyPath
 
@@ -89,7 +97,7 @@ func TestAppsForUserVersions(t *testing.T) {
 		t.Fatalf("new: apps %v err %v hits %v", apps, err, hits)
 	}
 
-	// Before 2026.11: one 404, then the plain list, remembered.
+	// Before 2026.11: one refusal, then the plain list, remembered.
 	legacy = true
 	for i := 0; i < 3; i++ {
 		if apps, err := c.AppsForUser(ctx, 7); err != nil || !HasApp(apps, "hearthport") {
@@ -97,7 +105,7 @@ func TestAppsForUserVersions(t *testing.T) {
 		}
 	}
 	if hits[acc] != 2 || hits[old] != 3 {
-		t.Fatalf("legacy should 404 once then remember: hits %v", hits)
+		t.Fatalf("legacy should fail once then remember: hits %v", hits)
 	}
 
 	// Upgraded while running: the remembered legacy call is refused, so it
@@ -108,5 +116,23 @@ func TestAppsForUserVersions(t *testing.T) {
 	}
 	if _, ok := legacyApps.Load(c.BaseURL); ok {
 		t.Fatal("legacy answer still remembered after upgrade")
+	}
+}
+
+// On 2026.11 with no role, both lists refuse; the error is a 403, not a
+// misleading 404.
+func TestAppsForUserBothRefused(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(`{"detail":"no"}`))
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "t", srv.Client())
+	if _, err := c.AppsForUser(context.Background(), 7); StatusOf(err) != http.StatusForbidden {
+		t.Fatalf("err = %v", err)
+	}
+	if _, ok := legacyApps.Load(c.BaseURL); ok {
+		t.Fatal("a failed fallback must not be remembered")
 	}
 }

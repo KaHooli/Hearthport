@@ -181,10 +181,10 @@ func akCheckUserApps(ctx context.Context, c *Client, r *Report, cfg AuthentikCon
 // akAppsForUser follows every page. Authentik paginates before filtering by
 // policy, so a page can be short or empty while later pages still have results.
 // Authentik 2026.11 serves the per-user list at @accessible; older versions
-// answer 404 there and serve it from the plain list.
+// answer 404 there (403 without view_application) and serve it from the plain list.
 func akAppsForUser(ctx context.Context, c *Client, pk int) (apps []akApp, pages, emptyPages int, err error) {
 	apps, pages, emptyPages, err = akAppsForUserAt(ctx, c, "/core/applications/@accessible/", pk)
-	if StatusOf(err) == http.StatusNotFound {
+	if st := StatusOf(err); st == http.StatusNotFound || st == http.StatusForbidden {
 		return akAppsForUserAt(ctx, c, "/core/applications/", pk)
 	}
 	return apps, pages, emptyPages, err
