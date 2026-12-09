@@ -181,6 +181,21 @@ func TestOIDCFollowsPaginationPastEmptyPages(t *testing.T) {
 	}
 }
 
+// Authentik before 2026.11 has no @accessible list; login still works.
+func TestOIDCLegacyAuthentikAppList(t *testing.T) {
+	f := newOIDCFixture(t, nil)
+	f.idp.LegacyApps = true
+	f.idp.EmptyFirstPage = true
+	f.confirm()
+	cb, err := f.run(ModeLogin, "alice", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cb.AppCount != 3 || !cb.HasAccess {
+		t.Fatalf("app count %d, access %v", cb.AppCount, cb.HasAccess)
+	}
+}
+
 func TestOIDCRejectsBadState(t *testing.T) {
 	f := newOIDCFixture(t, nil)
 	f.confirm()

@@ -9,6 +9,11 @@ Before you start, set `HEARTHPORT_BASE_URL` to Hearthport's public address
 (for example `https://home.example.com`) and restart it. The provider's
 redirect URI depends on it.
 
+Hearthport works with Authentik 2026.8 and later (tested on 2026.8 and
+2026.11). Authentik 2026.11 moved the API that lists a user's applications;
+Hearthport uses whichever one your Authentik has, so nothing changes in
+Authentik when you upgrade it.
+
 ## Option A: Set up with Authentik (recommended)
 
 1. In Authentik, signed in **as a superuser** (such as `akadmin`), open

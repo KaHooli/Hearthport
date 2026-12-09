@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -56,6 +57,9 @@ type IdP struct {
 	// EmptyFirstPage makes the first page of every app list empty while more
 	// pages follow, as Authentik does when it filters after paging.
 	EmptyFirstPage bool
+	// LegacyApps makes it answer like Authentik before 2026.11: the per-user
+	// list is the plain list with for_user, and @accessible is a 403.
+	LegacyApps bool
 	// Hits counts requests per path.
 	Hits map[string]int
 	// LastEndSession is the query of the last end-session request.
@@ -318,8 +322,22 @@ func (i *IdP) apps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	if q.Get("for_user") == "" {
+	i.mu.Lock()
+	legacy := i.LegacyApps
+	i.mu.Unlock()
+	accessible := strings.HasSuffix(r.URL.Path, "/@accessible/")
+	switch {
+	case accessible && legacy:
+		// Authentik before 2026.11 reads @accessible as an app slug; the RBAC
+		// check refuses the discovery account before the lookup can 404.
+		writeJSON(w, 403, map[string]string{"detail": "You do not have permission to perform this action."})
+		return
+	case !accessible && q.Get("for_user") == "":
 		i.list(w, r, "applications")
+		return
+	case !accessible && !legacy:
+		// Authentik 2026.11 permission-filters the plain list.
+		writeJSON(w, 403, map[string]string{"detail": "You do not have permission to perform this action."})
 		return
 	}
 	pk, err := strconv.ParseInt(q.Get("for_user"), 10, 64)

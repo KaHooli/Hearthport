@@ -665,8 +665,11 @@ func (o *OIDC) checkAccess(ctx context.Context, s *OIDCSettings, id *Identity, c
 	if err != nil {
 		o.logAK("listing Authentik applications", err)
 		detail := akErrText(err)
-		if authentik.StatusOf(err) == http.StatusBadRequest {
+		switch authentik.StatusOf(err) {
+		case http.StatusBadRequest:
 			detail += ". The service account needs authentik_core.view_user_applications"
+		case http.StatusForbidden:
+			detail += ". The discovery token isn't allowed to list applications: check that the hearthport-discovery account has the hearthport-discovery role (run \"Set up with Authentik\" again to repair it)"
 		}
 		cb.AccessError = detail
 		cb.add("Discovery token lists your apps", false, detail)
