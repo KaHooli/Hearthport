@@ -7,7 +7,7 @@ There are two ways to store Hearthport's data:
 
 Both use Unraid's own Docker page (**Docker → Add Container**). Switch the form to **Advanced View** (top right) so the *Extra Parameters* field shows.
 
-> **Image:** the steps use `ghcr.io/kahooli/hearthport:latest`. Release images aren't published yet. Until they are, build the image yourself from this repository and use your own tag.
+> **Image:** `ghcr.io/kahooli/hearthport:latest` is rebuilt for amd64 and arm64 after every update of `main` that passes CI. To pin one build, use its `sha-<commit>` tag.
 
 ## Before you start
 

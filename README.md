@@ -19,7 +19,7 @@ their phone or computer through a private calendar feed
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-On first start Hearthport prints a temporary admin password in its logs (`docker compose logs hearthport`). It changes on every restart until you sign in as `admin` and set your own. To use PostgreSQL instead of SQLite, see [deploy/docker-compose.postgres.yml](deploy/docker-compose.postgres.yml). On Unraid, follow [docs/unraid.md](docs/unraid.md) (SQLite or PostgreSQL 18+). All settings are listed in [PLAN.md §8](docs/PLAN.md#8-configuration-environment-variables).
+On first start Hearthport prints a temporary admin password in its logs (`docker compose logs hearthport`). It changes on every restart until you sign in as `admin` and set your own. To use PostgreSQL instead of SQLite, see [deploy/docker-compose.postgres.yml](deploy/docker-compose.postgres.yml). On Unraid, follow [docs/unraid.md](docs/unraid.md) (SQLite or PostgreSQL 18+). The image `ghcr.io/kahooli/hearthport` is published (tags `latest`, `main`, `sha-<commit>`) after every update of `main` that passes CI. All settings are listed in [PLAN.md §8](docs/PLAN.md#8-configuration-environment-variables).
 
 To sign users in with Authentik, set `HEARTHPORT_BASE_URL`, then open **Admin → Authentication** and use *Set up with Authentik* ([docs/authentik-setup.md](docs/authentik-setup.md) has all three options). Once you confirm it, the local admin form is off unless `HEARTHPORT_ENABLE_LOCAL_LOGIN=true` is set (the break-glass switch).
 
