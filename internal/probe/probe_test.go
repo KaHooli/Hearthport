@@ -38,6 +38,8 @@ func TestAuthentikFollowsEmptyPages(t *testing.T) {
 			fmt.Fprint(w, `{"user":{"pk":9,"username":"sa"}}`)
 		case "/core/users/":
 			fmt.Fprint(w, `{"pagination":{"next":0},"results":[{"pk":5,"username":"alice"}]}`)
+		case "/core/applications/@accessible/": // Authentik before 2026.11
+			http.NotFound(w, req)
 		case "/core/applications/":
 			if req.URL.Query().Get("superuser_full_list") == "true" {
 				fmt.Fprint(w, `{"pagination":{"next":0},"results":[]}`)
@@ -70,6 +72,8 @@ func TestAuthentikMissingPermissionExplained(t *testing.T) {
 			fmt.Fprint(w, `{"user":{"pk":9,"username":"sa"}}`)
 		case "/core/users/":
 			fmt.Fprint(w, `{"results":[{"pk":5,"username":"alice"}]}`)
+		case "/core/applications/@accessible/": // Authentik before 2026.11
+			http.NotFound(w, req)
 		case "/core/applications/":
 			w.WriteHeader(http.StatusBadRequest)
 			fmt.Fprint(w, `{"for_user":"User not found"}`)
@@ -83,6 +87,32 @@ func TestAuthentikMissingPermissionExplained(t *testing.T) {
 	got := find(r, "apps for user")
 	if len(got) != 1 || got[0].Level != Fail || !strings.Contains(got[0].Detail, "view_user_applications") {
 		t.Fatalf("expected a FAIL naming the missing permission, got %+v", got)
+	}
+}
+
+// Authentik 2026.11 serves the per-user list at @accessible and refuses
+// for_user on the plain list.
+func TestAuthentikAccessibleEndpoint(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/core/users/me/":
+			fmt.Fprint(w, `{"user":{"pk":9,"username":"sa"}}`)
+		case "/core/users/":
+			fmt.Fprint(w, `{"results":[{"pk":5,"username":"alice"}]}`)
+		case "/core/applications/@accessible/":
+			if req.URL.Query().Get("for_user") != "5" {
+				t.Errorf("for_user = %q", req.URL.Query().Get("for_user"))
+			}
+			fmt.Fprint(w, `{"pagination":{"next":0},"results":[{"slug":"hearthport","launch_url":"http://h"}]}`)
+		default:
+			http.Error(w, "forbidden", http.StatusForbidden)
+		}
+	}))
+	defer srv.Close()
+	r := &Report{}
+	ProbeAuthentik(context.Background(), AuthentikConfig{AppSlug: "hearthport", TestUsers: []string{"alice"}}, NewClient(srv.URL, nil, defaultTimeout), r)
+	if got := find(r, "Hearthport access"); len(got) != 1 || got[0].Level != Pass {
+		t.Fatalf("expected access via @accessible, got %+v", r.Results)
 	}
 }
 
@@ -194,6 +224,8 @@ func TestAuthentikUserPKSkipsLookup(t *testing.T) {
 		case "/core/users/":
 			t.Error("looked up a user although its pk was given")
 			http.Error(w, "forbidden", http.StatusForbidden)
+		case "/core/applications/@accessible/": // Authentik before 2026.11
+			http.NotFound(w, req)
 		case "/core/applications/":
 			if req.URL.Query().Get("for_user") != "5" {
 				fmt.Fprint(w, `{"pagination":{"next":0},"results":[]}`)
@@ -251,6 +283,8 @@ func TestAuthentikLookupFallsBackToEmail(t *testing.T) {
 				return
 			}
 			fmt.Fprint(w, `{"results":[]}`)
+		case "/core/applications/@accessible/": // Authentik before 2026.11
+			http.NotFound(w, req)
 		case "/core/applications/":
 			fmt.Fprint(w, `{"pagination":{"next":0},"results":[{"slug":"hearthport","launch_url":"http://h"}]}`)
 		default:
@@ -325,6 +359,8 @@ func TestAuthentikNoUnboundAppsPasses(t *testing.T) {
 		switch req.URL.Path {
 		case "/core/users/me/":
 			fmt.Fprint(w, `{"user":{"pk":9,"username":"sa"}}`)
+		case "/core/applications/@accessible/": // Authentik before 2026.11
+			http.NotFound(w, req)
 		case "/core/applications/":
 			fmt.Fprint(w, `{"pagination":{"next":0},"results":[]}`)
 		default:

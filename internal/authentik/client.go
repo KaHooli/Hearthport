@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // maxBody caps how much of a response is read.
@@ -166,14 +167,45 @@ type App struct {
 	OpenInNewTab bool   `json:"open_in_new_tab"`
 }
 
+// Endpoints that list one user's applications. Authentik 2026.11 moved the
+// per-user list to @accessible and made the plain list an ordinary
+// permission-filtered one that answers 403 to the discovery account; older
+// versions answer 404 to @accessible, which they read as an app slug.
+const (
+	appsAccessiblePath = "/core/applications/@accessible/"
+	appsLegacyPath     = "/core/applications/"
+)
+
+// legacyApps remembers, per Authentik base URL, that only the pre-2026.11
+// list works, so logins don't pay for the 404 every time.
+var legacyApps sync.Map
+
 // AppsForUser lists the applications user pk may access. It needs
 // authentik_core.view_user_applications; without it Authentik answers 400
 // "User not found" (§5).
 func (c *Client) AppsForUser(ctx context.Context, pk int64) ([]App, error) {
-	return List[App](ctx, c, "/core/applications/", url.Values{
-		"for_user":            {strconv.FormatInt(pk, 10)},
-		"superuser_full_list": {"true"},
-	})
+	user := strconv.FormatInt(pk, 10)
+	accessible := func() ([]App, error) {
+		return List[App](ctx, c, appsAccessiblePath, url.Values{"for_user": {user}})
+	}
+	legacy := func() ([]App, error) {
+		return List[App](ctx, c, appsLegacyPath, url.Values{"for_user": {user}, "superuser_full_list": {"true"}})
+	}
+	if _, ok := legacyApps.Load(c.BaseURL); ok {
+		apps, err := legacy()
+		if StatusOf(err) != http.StatusForbidden {
+			return apps, err
+		}
+		// Authentik was upgraded since: forget the old answer.
+		legacyApps.Delete(c.BaseURL)
+	}
+	apps, err := accessible()
+	if StatusOf(err) == http.StatusNotFound {
+		if apps, err = legacy(); err == nil {
+			legacyApps.Store(c.BaseURL, true)
+		}
+	}
+	return apps, err
 }
 
 // User is a user as Authentik lists it.

@@ -49,3 +49,64 @@ func TestListStopsOnNonAdvancingNext(t *testing.T) {
 		t.Fatalf("apps %v err %v calls %d", apps, err, calls)
 	}
 }
+
+// fakeApps answers like Authentik: legacy (before 2026.11) serves the
+// per-user list from the plain list and 404s @accessible; newer versions
+// serve it from @accessible and 403 for_user on the plain list.
+func fakeApps(t *testing.T, legacy *bool, hits map[string]int) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits[r.URL.Path]++
+		w.Header().Set("Content-Type", "application/json")
+		ok := `{"pagination":{"next":0},"results":[{"slug":"hearthport"}]}`
+		switch {
+		case r.URL.Path == "/api/v3"+appsAccessiblePath && *legacy:
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"detail":"No Application matches the given query."}`))
+		case r.URL.Path == "/api/v3"+appsAccessiblePath:
+			w.Write([]byte(ok))
+		case r.URL.Path == "/api/v3"+appsLegacyPath && *legacy && r.URL.Query().Get("for_user") == "7":
+			w.Write([]byte(ok))
+		default:
+			w.WriteHeader(http.StatusForbidden)
+			w.Write([]byte(`{"detail":"You do not have permission to perform this action."}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestAppsForUserVersions(t *testing.T) {
+	ctx := context.Background()
+	legacy := false
+	hits := map[string]int{}
+	srv := fakeApps(t, &legacy, hits)
+	c := New(srv.URL, "t", srv.Client())
+	acc, old := "/api/v3"+appsAccessiblePath, "/api/v3"+appsLegacyPath
+
+	// 2026.11: @accessible, never the plain list.
+	if apps, err := c.AppsForUser(ctx, 7); err != nil || !HasApp(apps, "hearthport") || hits[old] != 0 {
+		t.Fatalf("new: apps %v err %v hits %v", apps, err, hits)
+	}
+
+	// Before 2026.11: one 404, then the plain list, remembered.
+	legacy = true
+	for i := 0; i < 3; i++ {
+		if apps, err := c.AppsForUser(ctx, 7); err != nil || !HasApp(apps, "hearthport") {
+			t.Fatalf("legacy %d: apps %v err %v", i, apps, err)
+		}
+	}
+	if hits[acc] != 2 || hits[old] != 3 {
+		t.Fatalf("legacy should 404 once then remember: hits %v", hits)
+	}
+
+	// Upgraded while running: the remembered legacy call is refused, so it
+	// switches back to @accessible.
+	legacy = false
+	if apps, err := c.AppsForUser(ctx, 7); err != nil || !HasApp(apps, "hearthport") {
+		t.Fatalf("upgraded: apps %v err %v", apps, err)
+	}
+	if _, ok := legacyApps.Load(c.BaseURL); ok {
+		t.Fatal("legacy answer still remembered after upgrade")
+	}
+}

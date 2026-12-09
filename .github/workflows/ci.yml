@@ -88,9 +88,17 @@ jobs:
   # Proves "Set up with Authentik", the blueprint and a real sign-in against
   # Authentik itself (PLAN.md §4.2). Uses the spike stack's Authentik services.
   authentik:
-    name: authentik
+    name: authentik ${{ matrix.authentik }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest supported version and the newest: 2026.11 moved the
+        # per-user app list to @accessible.
+        authentik: ["2026.8", "2026.11"]
+    env:
+      AUTHENTIK_TAG: ${{ matrix.authentik }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

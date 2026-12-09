@@ -21,6 +21,8 @@ x-authentik-env: &authentik-env
   AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
   AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
   AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
+  # 2026.11+ refuses to start without it; older versions ignore it.
+  AUTHENTIK_WEB__BASE_URL: http://127.0.0.1:9000
   # IPv4-only listeners: the default [::] bind fails on hosts without IPv6.
   AUTHENTIK_LISTEN__HTTP: 0.0.0.0:9000
   AUTHENTIK_LISTEN__HTTPS: 0.0.0.0:9443
@@ -39,7 +41,7 @@ services:
       retries: 20
 
   authentik:
-    image: authentik/server:2026.8
+    image: authentik/server:${AUTHENTIK_TAG:-2026.11}
     command: server
     environment: *authentik-env
     ports: ["9000:9000"]
@@ -47,7 +49,7 @@ services:
       postgres: {condition: service_healthy}
 
   authentik-worker:
-    image: authentik/server:2026.8
+    image: authentik/server:${AUTHENTIK_TAG:-2026.11}
     command: worker
     environment: *authentik-env
     depends_on:
