@@ -34,7 +34,7 @@ func TestSetupCreatesEverythingAndIsIdempotent(t *testing.T) {
 	}
 	st := idp.SetupState()
 	if res.Issuer != idp.BaseURL()+"/application/o/hearthport/" || res.ClientID == "" || res.ClientSecret == "" ||
-		res.DiscoveryToken == "" || res.AppSlug != "hearthport" || res.AdminGroup != "hearthport-admins" || res.Version != "2026.8.3" {
+		res.DiscoveryToken == "" || res.AppSlug != "hearthport" || len(res.AdminGroups) != 1 || res.AdminGroups[0] != "hearthport-admins" || res.Version != "2026.8.3" {
 		t.Fatalf("result = %+v", res)
 	}
 	prov := st.Objects("providers")[0]
@@ -158,5 +158,70 @@ func TestSetupNeedsSuperuserToken(t *testing.T) {
 	}
 	if n := idp.SetupState().Creates; n != 0 {
 		t.Errorf("%d objects created with a non-superuser token", n)
+	}
+}
+
+// Existing admin groups are bound and saved as the admin groups, but never
+// changed; setup checks the given user is in one and warns otherwise.
+func TestSetupWithExistingAdminGroups(t *testing.T) {
+	idp := setupIdP(t)
+	st := idp.SetupState()
+	famPK := st.AddGroup("family-admins", 7) // alice is pk 7
+	st.AddGroup("family")
+	c := authentik.New(idp.BaseURL(), idp.SetupToken, idp.Server.Client())
+	steps, res, err := c.RunSetup(ctx, authentik.SetupInput{BaseURL: "https://hp.example",
+		AdminUsername: "alice", UserGroups: []string{"family"}, AdminGroups: []string{"family-admins"}})
+	if err != nil {
+		t.Fatalf("setup failed: %v\n%+v", err, steps)
+	}
+	if len(res.AdminGroups) != 1 || res.AdminGroups[0] != "family-admins" || res.Warning != "" {
+		t.Fatalf("result = %+v", res)
+	}
+	for _, g := range st.Objects("groups") {
+		if g["name"] == "hearthport-admins" || g["name"] == "hearthport-users" {
+			t.Errorf("created %s although existing groups were given", g["name"])
+		}
+	}
+	if n := len(st.GroupUsers[famPK]); n != 1 {
+		t.Errorf("setup changed family-admins' members: %v", st.GroupUsers[famPK])
+	}
+	bound := map[any]bool{}
+	for _, b := range st.Objects("bindings") {
+		bound[b["group"]] = true
+	}
+	if len(bound) != 2 {
+		t.Errorf("bindings = %v, want family and family-admins", st.Objects("bindings"))
+	}
+
+	// A user who isn't in the given admin groups gets a warning, not a change.
+	idp.AddUser(testidp.User{Sub: "uuid-bob", Username: "bob", Groups: []string{}, PK: 8})
+	_, res, err = c.RunSetup(ctx, authentik.SetupInput{BaseURL: "https://hp.example",
+		AdminUsername: "bob", AdminGroups: []string{"family-admins"}})
+	if err != nil || !strings.Contains(res.Warning, "bob isn't in family-admins") {
+		t.Fatalf("err = %v, warning = %q", err, res.Warning)
+	}
+	if n := len(st.GroupUsers[famPK]); n != 1 {
+		t.Errorf("setup added bob to family-admins: %v", st.GroupUsers[famPK])
+	}
+}
+
+func TestSetupWarnsWhenNobodyIsAdmin(t *testing.T) {
+	idp := setupIdP(t)
+	c := authentik.New(idp.BaseURL(), idp.SetupToken, idp.Server.Client())
+	_, res, err := c.RunSetup(ctx, authentik.SetupInput{BaseURL: "https://hp.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Warning, "Nobody is in hearthport-admins") {
+		t.Fatalf("warning = %q", res.Warning)
+	}
+}
+
+func TestSetupMissingAdminGroupFails(t *testing.T) {
+	idp := setupIdP(t)
+	c := authentik.New(idp.BaseURL(), idp.SetupToken, idp.Server.Client())
+	steps, _, err := c.RunSetup(ctx, authentik.SetupInput{BaseURL: "https://hp.example", AdminGroups: []string{"nope"}})
+	if err == nil || !strings.Contains(steps[len(steps)-1].Detail, `no Authentik group called "nope"`) {
+		t.Fatalf("steps = %+v", steps)
 	}
 }

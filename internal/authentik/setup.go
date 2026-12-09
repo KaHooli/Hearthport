@@ -42,8 +42,9 @@ const OldestTested = "2026.8"
 // SetupInput is what the admin enters.
 type SetupInput struct {
 	BaseURL       string   // Hearthport's public URL
-	AdminUsername string   // optional: added to hearthport-admins
+	AdminUsername string   // optional: added to hearthport-admins (default admin group only)
 	UserGroups    []string // optional existing groups; default creates hearthport-users
+	AdminGroups   []string // optional existing groups; default creates hearthport-admins
 }
 
 // Step is one line of the setup report.
@@ -62,7 +63,10 @@ type SetupResult struct {
 	ClientSecret   string
 	DiscoveryToken string
 	AppSlug        string
-	AdminGroup     string
+	AdminGroups    []string
+	// Warning is set when setup finished but the test is bound to be
+	// refused, such as when nobody is in the admin group.
+	Warning string
 }
 
 type obj = map[string]any
@@ -143,7 +147,7 @@ func (c *Client) RunSetup(ctx context.Context, in SetupInput) ([]Step, *SetupRes
 		}
 		r.steps = append(r.steps, Step{Name: s.name, OK: true, Detail: detail})
 	}
-	r.res.AppSlug, r.res.AdminGroup = AppSlug, GroupAdmins
+	r.res.AppSlug = AppSlug
 	r.res.Issuer = c.BaseURL + "/application/o/" + AppSlug + "/"
 	return r.steps, &r.res, nil
 }
@@ -416,14 +420,32 @@ func (r *setupRun) group(ctx context.Context, name string, create bool) (string,
 }
 
 func (r *setupRun) groups(ctx context.Context) (string, error) {
-	users := r.in.UserGroups
-	create := false
+	// Existing groups are used as they are and must exist; the defaults
+	// (hearthport-users, hearthport-admins) are created when missing.
+	users, createUsers := r.in.UserGroups, false
 	if len(users) == 0 {
-		users, create = []string{GroupUsers}, true
+		users, createUsers = []string{GroupUsers}, true
 	}
-	all := append(append([]string{}, users...), GroupAdmins)
+	admins, createAdmins := r.in.AdminGroups, false
+	if len(admins) == 0 {
+		admins, createAdmins = []string{GroupAdmins}, true
+	}
+	r.res.AdminGroups = admins
+	isAdmin := map[string]bool{}
+	for _, name := range admins {
+		isAdmin[name] = true
+	}
+	var all []string
+	seen := map[string]bool{}
+	for _, name := range append(append([]string{}, users...), admins...) {
+		if !seen[name] {
+			seen[name] = true
+			all = append(all, name)
+		}
+	}
 	for _, name := range all {
-		pk, err := r.group(ctx, name, create || name == GroupAdmins)
+		create := (createUsers && !isAdmin[name]) || (createAdmins && isAdmin[name])
+		pk, err := r.group(ctx, name, create)
 		if err != nil {
 			return "", err
 		}
@@ -453,19 +475,53 @@ func (r *setupRun) groups(ctx context.Context) (string, error) {
 		order++
 		added++
 	}
-	detail := fmt.Sprintf("bound %s to the application (%d new)", strings.Join(all, ", "), added)
+	detail := fmt.Sprintf("bound %s to the application (%d new); admins: %s", strings.Join(all, ", "), added, strings.Join(admins, ", "))
+
+	var user obj
 	if u := strings.TrimSpace(r.in.AdminUsername); u != "" {
-		user, err := r.c.findOne(ctx, "/core/users/", url.Values{"username": {u}}, "username", u)
+		user, err = r.c.findOne(ctx, "/core/users/", url.Values{"username": {u}}, "username", u)
 		if err != nil {
 			return "", err
 		}
 		if user == nil {
-			return "", failf("there is no Authentik user called %q", u)
+			return "", failf("there is no Authentik user called %q (use the username, not the email address)", u)
 		}
-		if err := r.c.Do(ctx, http.MethodPost, "/core/groups/"+r.groupPKs[GroupAdmins]+"/add_user/", nil, obj{"pk": user["pk"]}, nil); err != nil {
+		if createAdmins {
+			if err := r.c.Do(ctx, http.MethodPost, "/core/groups/"+r.groupPKs[GroupAdmins]+"/add_user/", nil, obj{"pk": user["pk"]}, nil); err != nil {
+				return "", err
+			}
+			return detail + "; added " + u + " to " + GroupAdmins, nil
+		}
+	}
+
+	// Existing admin groups are never changed. Check that someone (the given
+	// user, if any) is in one, or the test is bound to be refused.
+	var members int
+	inGroup := false
+	for _, name := range admins {
+		list, err := List[obj](ctx, r.c, "/core/users/", url.Values{"groups_by_pk": {r.groupPKs[name]}})
+		if err != nil {
 			return "", err
 		}
-		detail += "; added " + u + " to " + GroupAdmins
+		members += len(list)
+		for _, m := range list {
+			if user != nil && str(m, "pk") == str(user, "pk") {
+				inGroup = true
+			}
+		}
+	}
+	switch {
+	case user != nil && !inGroup:
+		r.res.Warning = fmt.Sprintf("%s isn't in %s, so the test will be refused for them. "+
+			"Add them to one of those groups in Authentik (Directory → Groups) before running the test.",
+			str(user, "username"), strings.Join(admins, " or "))
+		detail += "; " + str(user, "username") + " isn't in an admin group"
+	case user != nil:
+		detail += "; " + str(user, "username") + " is an admin"
+	case members == 0:
+		r.res.Warning = "Nobody is in " + strings.Join(admins, " or ") + " yet, so Authentik will refuse the test with \"Permission denied\". " +
+			"Add your Authentik user to an admin group (Directory → Groups), or run setup again with your Authentik username."
+		detail += "; the admin groups have no members yet"
 	}
 	return detail, nil
 }

@@ -20,6 +20,7 @@ type setupForm struct {
 	AKURL         string
 	AdminUsername string
 	UserGroups    string
+	AdminGroups   string
 	Steps         []authentik.Step
 }
 
@@ -38,7 +39,7 @@ func defaultAKURL(a *auth.ActiveConfigs) string {
 }
 
 // saveGeneratedDraft stores a draft filled in by setup or the blueprint.
-func (s *Server) saveGeneratedDraft(r *http.Request, akURL, issuer, clientID, secret, akToken, action string, detail map[string]any) error {
+func (s *Server) saveGeneratedDraft(r *http.Request, akURL, issuer, clientID, secret, akToken string, adminGroups []string, action string, detail map[string]any) error {
 	secretEnc, err := auth.EncryptSecret(s.OIDC.Keys, secret)
 	if err != nil {
 		return err
@@ -48,7 +49,10 @@ func (s *Server) saveGeneratedDraft(r *http.Request, akURL, issuer, clientID, se
 		return err
 	}
 	cm, _ := json.Marshal(auth.DefaultClaims)
-	ag, _ := json.Marshal([]string{authentik.GroupAdmins})
+	if len(adminGroups) == 0 {
+		adminGroups = []string{authentik.GroupAdmins}
+	}
+	ag, _ := json.Marshal(adminGroups)
 	sess := sessionFrom(r)
 	detail["ip"] = clientIP(r, s.Config.TrustedProxies).String()
 	d, _ := json.Marshal(detail)
@@ -72,8 +76,13 @@ func (s *Server) runSetup(w http.ResponseWriter, r *http.Request) {
 		AKURL:         strings.TrimRight(strings.TrimSpace(r.PostFormValue("ak_url")), "/"),
 		AdminUsername: strings.TrimSpace(r.PostFormValue("admin_username")),
 		UserGroups:    r.PostFormValue("user_groups"),
+		AdminGroups:   r.PostFormValue("setup_admin_groups"),
 	}
 	token := strings.TrimSpace(r.PostFormValue("setup_token"))
+	// Setup changes objects in Authentik one after another, so finish the
+	// run even if the browser goes away (a second click or a reload drops
+	// the first request) instead of stopping halfway.
+	r = r.WithContext(context.WithoutCancel(r.Context()))
 	fail := func(status int, msg string) {
 		s.renderAuthWith(w, r, status, nil, msg, "", map[string]any{"Setup": f, "SetupOpen": true})
 	}
@@ -88,11 +97,12 @@ func (s *Server) runSetup(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusUnprocessableEntity, "Enter a one-time API token from an Authentik superuser.")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	c := authentik.New(f.AKURL, token, s.OIDC.HTTP)
 	steps, res, err := c.RunSetup(ctx, authentik.SetupInput{
-		BaseURL: s.Config.BaseURL.String(), AdminUsername: f.AdminUsername, UserGroups: splitList(f.UserGroups),
+		BaseURL: s.Config.BaseURL.String(), AdminUsername: f.AdminUsername,
+		UserGroups: splitList(f.UserGroups), AdminGroups: splitList(f.AdminGroups),
 	})
 	f.Steps = steps
 	if err != nil {
@@ -108,7 +118,7 @@ func (s *Server) runSetup(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusFailedDependency, "Setup stopped at “"+steps[len(steps)-1].Name+"”. What it did so far stays in Authentik; fix the problem and run it again.")
 		return
 	}
-	if err := s.saveGeneratedDraft(r, f.AKURL, res.Issuer, res.ClientID, res.ClientSecret, res.DiscoveryToken, "oidc.setup_run",
+	if err := s.saveGeneratedDraft(r, f.AKURL, res.Issuer, res.ClientID, res.ClientSecret, res.DiscoveryToken, res.AdminGroups, "oidc.setup_run",
 		map[string]any{"authentik": f.AKURL, "version": res.Version}); err != nil {
 		s.Log.Error("saving OIDC draft from setup", "err", err)
 		fail(http.StatusInternalServerError, "Authentik is set up, but the draft couldn't be saved because of a server error. Run setup again.")
@@ -120,9 +130,14 @@ func (s *Server) runSetup(w http.ResponseWriter, r *http.Request) {
 		fill = authentik.Step{Name: "Fill in", Detail: "saved as a draft, but discovery failed: " + err.Error()}
 	}
 	f.Steps = append(f.Steps, fill)
-	f.AdminUsername, f.UserGroups = "", ""
-	s.renderAuthWith(w, r, http.StatusOK, nil, "", "Authentik is set up and the settings are saved as a draft. Run the test next.",
-		map[string]any{"Setup": f, "SetupOpen": true})
+	f.AdminUsername, f.UserGroups, f.AdminGroups = "", "", ""
+	s.Log.Info("Authentik setup completed", "authentik", f.AKURL, "version", res.Version, "steps", len(f.Steps), "warning", res.Warning)
+	msg := "Authentik is set up and the settings are saved as a draft. Run the test next."
+	var warn string
+	if res.Warning != "" {
+		warn = res.Warning
+	}
+	s.renderAuthWith(w, r, http.StatusOK, nil, warn, msg, map[string]any{"Setup": f, "SetupOpen": true})
 }
 
 // downloadBlueprint is POST /admin/auth/blueprint (§4.2.2). Hearthport
@@ -160,12 +175,13 @@ func (s *Server) downloadBlueprint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	issuer := f.AKURL + "/application/o/" + authentik.AppSlug + "/"
-	if err := s.saveGeneratedDraft(r, f.AKURL, issuer, clientID, clientSecret, tokenKey, "oidc.blueprint_generated",
+	if err := s.saveGeneratedDraft(r, f.AKURL, issuer, clientID, clientSecret, tokenKey, nil, "oidc.blueprint_generated",
 		map[string]any{"authentik": f.AKURL}); err != nil {
 		s.Log.Error("saving OIDC draft for blueprint", "err", err)
 		fail(http.StatusInternalServerError, "Couldn't save the draft because of a server error.")
 		return
 	}
+	s.Log.Info("Authentik blueprint generated", "authentik", f.AKURL)
 	h := w.Header()
 	h.Set("Content-Type", "application/yaml; charset=utf-8")
 	h.Set("Content-Disposition", `attachment; filename="hearthport-authentik.yaml"`)

@@ -282,3 +282,12 @@ func (i *IdP) list(w http.ResponseWriter, r *http.Request, coll string) {
 	}
 	i.writeLocked(w, 200, paginate(out, 1, 1000, false))
 }
+
+// AddGroup creates an existing Authentik group with the given member pks and
+// returns its pk, for tests of setup with the admin's own groups.
+func (s *setupState) AddGroup(name string, members ...any) string {
+	pk := s.add("groups", map[string]any{"name": name})["pk"].(string)
+	s.GroupUsers[pk] = append(s.GroupUsers[pk], members...)
+	s.Creates--
+	return pk
+}

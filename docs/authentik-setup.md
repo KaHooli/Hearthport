@@ -17,10 +17,17 @@ redirect URI depends on it.
    superuser: a normal account's token, or the `hearthport-discovery` token,
    is refused before anything is changed, with a message saying so.
 2. In Hearthport, open **Admin → Authentication → Set up with Authentik**, and
-   enter Authentik's address and the token. Optionally enter your own
-   Authentik username, so you're added to `hearthport-admins`, and the
-   existing groups that may use Hearthport (otherwise `hearthport-users` is
-   created).
+   enter Authentik's address and the token, plus your own Authentik
+   **username** (not your email address). Optionally enter:
+   - **Groups that may use Hearthport:** existing groups. Leave empty to
+     create `hearthport-users`.
+   - **Admin groups:** existing groups whose members become Hearthport admins.
+     Leave empty to create `hearthport-admins`.
+
+   With the default admin group, your username is added to it. With your own
+   admin groups, setup doesn't change who's in them; it checks that you're in
+   one and warns you if not. It also warns when nobody at all is in an admin
+   group, because the test would then be refused with "Permission denied".
 3. Hearthport creates or updates the signing key, the `ak_pk` scope mapping,
    the provider, the application, the groups and their bindings, and the
    discovery account with its token and role. Each step is shown with ✓ or ✗.
