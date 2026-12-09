@@ -164,6 +164,10 @@ Then **Save as draft**. Nothing changes for users yet.
 2. **Confirm.** From now on the sign-in page offers only "Sign in with
    Authentik". Existing sessions stay valid until they expire.
 
+To call the button something your users recognise, for example "Sign in with
+Cavanagh Family SSO", set a name and an icon under **Admin → Branding → Sign-in
+button**.
+
 ## Break-glass access
 
 If Authentik is down or misconfigured, set `HEARTHPORT_ENABLE_LOCAL_LOGIN=true`

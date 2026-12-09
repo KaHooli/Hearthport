@@ -6,7 +6,7 @@
     {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
     {{if .Notice}}<div class="alert alert-ok" role="status">{{.Notice}}</div>{{end}}
     {{if .Methods.OIDC}}
-    <p><a class="button button-primary button-block" href="/auth/oidc/start{{if ne .ReturnTo "/"}}?return_to={{.ReturnTo}}{{end}}">Sign in with Authentik</a></p>
+    <p><a class="button button-primary button-block button-sso" href="/auth/oidc/start{{if ne .ReturnTo "/"}}?return_to={{.ReturnTo}}{{end}}">{{with .Brand.SSOIconURL}}<img class="sso-icon" src="{{.}}" alt="">{{end}}Sign in with {{.Brand.SSOLabel}}</a></p>
     {{end}}
     {{if .Methods.Local}}
     <form method="post" action="/auth/local">
