@@ -15,7 +15,7 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.ListenAddr != ":8080" || c.DataDir != "/data" || c.UsesPostgres() || c.SecureCookies() ||
+	if c.ListenAddr != ":80" || c.DataDir != "/data" || c.UsesPostgres() || c.SecureCookies() ||
 		c.SessionTTL != 12*time.Hour || c.DBMaxConns != 10 || c.EnableLocalLogin || c.BaseURL != nil {
 		t.Fatalf("unexpected defaults: %+v", c)
 	}

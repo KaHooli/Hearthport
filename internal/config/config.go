@@ -45,7 +45,7 @@ func Load(getenv Getenv) (*Config, error) {
 	}
 	p := parser{getenv: getenv}
 	c := &Config{
-		ListenAddr:         p.str("HEARTHPORT_LISTEN_ADDR", ":8080"),
+		ListenAddr:         p.str("HEARTHPORT_LISTEN_ADDR", ":80"),
 		DataDir:            p.str("HEARTHPORT_DATA_DIR", "/data"),
 		DatabaseURL:        p.secret("HEARTHPORT_DATABASE_URL"),
 		DBMaxConns:         p.int("HEARTHPORT_DB_MAX_CONNS", 10),

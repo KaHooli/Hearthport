@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -164,10 +165,14 @@ func (d *Deps) Serve(ctx context.Context, version string) error {
 		}
 	}()
 
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.ListenAddr)
+	if err != nil {
+		return listenError(cfg.ListenAddr, err)
+	}
 	errc := make(chan error, 1)
 	go func() {
 		d.Log.Info("listening", "addr", cfg.ListenAddr, "version", version, "database", d.Store.Kind())
-		errc <- hs.ListenAndServe()
+		errc <- hs.Serve(ln)
 	}()
 	select {
 	case err := <-errc:
@@ -181,4 +186,15 @@ func (d *Deps) Serve(ctx context.Context, version string) error {
 		return err
 	}
 	return nil
+}
+
+// listenError explains the usual cause when a non-root process can't bind a
+// port below 1024 (the default is :80): outside a container, or in one that
+// doesn't allow unprivileged low ports.
+func listenError(addr string, err error) error {
+	if errors.Is(err, os.ErrPermission) {
+		return fmt.Errorf("listening on %s: %w (ports below 1024 need root or CAP_NET_BIND_SERVICE; "+
+			"set HEARTHPORT_LISTEN_ADDR=:8080 or another port above 1023)", addr, err)
+	}
+	return fmt.Errorf("listening on %s: %w", addr, err)
 }

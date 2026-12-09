@@ -72,7 +72,7 @@ The artwork in [`assets/`](../assets/README.md) is the **default branding**. Adm
 
 ```
             ┌──────────────────────── Docker container ────────────────────────┐
- Browser ──▶│  HTTP server (:8080)                                              │
+ Browser ──▶│  HTTP server (:80)                                                │
             │   ├─ Public: /login, /auth/*, /static/*, /healthz                 │
             │   ├─ Feed:   /cal/{key}.ics (per-user feed key, no session)       │
             │   ├─ User:   / (dashboard), /c/{category}, /search, /widgets/*,   │
@@ -743,7 +743,7 @@ Uploaded files (logo, service icons) are stored in the database rather than on d
 | Variable | Default | Purpose |
 |---|---|---|
 | `HEARTHPORT_BASE_URL` | *(required for OIDC)* | Public URL, used to build the redirect URI and secure cookies |
-| `HEARTHPORT_LISTEN_ADDR` | `:8080` | Listen address |
+| `HEARTHPORT_LISTEN_ADDR` | `:80` | Listen address |
 | `HEARTHPORT_DATA_DIR` | `/data` | SQLite database and auto-generated secret key |
 | `HEARTHPORT_DATABASE_URL` / `_FILE` | — (use SQLite) | PostgreSQL connection URL. When set, PostgreSQL is used instead of SQLite (§7.1) |
 | `HEARTHPORT_DB_MAX_CONNS` | `10` | PostgreSQL connection pool size |

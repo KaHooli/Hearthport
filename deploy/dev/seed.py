@@ -106,7 +106,7 @@ def seed_authentik():
         # Authentik 2026.8+ refuses every authorize request whose grant isn't listed; an API-created
         # provider without this field gets an empty list.
         "grant_types": ["authorization_code"],
-        "redirect_uris": [{"matching_mode": "strict", "url": "http://localhost:8080/auth/oidc/callback"}]})
+        "redirect_uris": [{"matching_mode": "strict", "url": "http://localhost/auth/oidc/callback"}]})
     if provider.get("grant_types") != provider_body["grant_types"]:  # stacks seeded before this fix
         must(ak("PATCH", f"/providers/oauth2/{provider['pk']}/", {"grant_types": provider_body["grant_types"]}), "grant types")
 

@@ -78,7 +78,7 @@ func run(resetOnly bool) error {
 func healthcheck() error {
 	addr := os.Getenv("HEARTHPORT_LISTEN_ADDR")
 	if addr == "" {
-		addr = ":8080"
+		addr = ":80"
 	}
 	_, port, err := net.SplitHostPort(addr)
 	if err != nil {

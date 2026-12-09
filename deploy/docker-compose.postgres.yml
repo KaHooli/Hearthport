@@ -12,7 +12,8 @@ services:
   hearthport:
     image: ghcr.io/kahooli/hearthport:latest
     restart: unless-stopped
-    ports: ["8080:8080"]
+    # Host port first: use e.g. "8080:80" if port 80 is taken on the host.
+    ports: ["80:80"]
     read_only: true
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
