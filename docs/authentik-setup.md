@@ -11,8 +11,11 @@ redirect URI depends on it.
 
 ## Option A: Set up with Authentik (recommended)
 
-1. In Authentik, as a superuser, open *Directory → Tokens and App passwords*
-   and create a token with **intent API** and a short expiry (an hour is plenty).
+1. In Authentik, signed in **as a superuser** (such as `akadmin`), open
+   *Directory → Tokens and App passwords*, click **New Token** and choose **intent API**
+   and a short expiry (an hour is plenty). The token must belong to a
+   superuser: a normal account's token, or the `hearthport-discovery` token,
+   is refused before anything is changed, with a message saying so.
 2. In Hearthport, open **Admin → Authentication → Set up with Authentik**, and
    enter Authentik's address and the token. Optionally enter your own
    Authentik username, so you're added to `hearthport-admins`, and the
@@ -121,7 +124,7 @@ Hearthport lists each user's applications with a service account.
      apps open to everyone)
    - `authentik_core.view_user` (only if you skipped step 1)
 3. Add `hearthport-discovery` to the role (*Users* tab of the role).
-4. *Directory → Tokens and App passwords → Create*: user
+4. *Directory → Tokens and App passwords → New Token*: user
    `hearthport-discovery`, **intent API**, no expiry (or a long one). Copy the
    key.
 

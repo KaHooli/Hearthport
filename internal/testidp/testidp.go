@@ -361,7 +361,14 @@ func (i *IdP) me(w http.ResponseWriter, r *http.Request) {
 	if !i.apiAuth(w, r) {
 		return
 	}
-	writeJSON(w, 200, map[string]any{"user": map[string]any{"pk": 1000, "username": "hearthport-discovery"}})
+	i.mu.Lock()
+	setup := i.SetupToken != "" && r.Header.Get("Authorization") == "Bearer "+i.SetupToken
+	i.mu.Unlock()
+	if setup {
+		writeJSON(w, 200, map[string]any{"user": map[string]any{"pk": 1, "username": "akadmin", "is_superuser": true}})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"user": map[string]any{"pk": 1000, "username": "hearthport-discovery", "is_superuser": false}})
 }
 
 func (i *IdP) usersAPI(w http.ResponseWriter, r *http.Request) {

@@ -103,7 +103,9 @@ func (s *Server) runSetup(w http.ResponseWriter, r *http.Request) {
 			s.Log.Warn("Authentik setup step failed", "err", err)
 		}
 		s.auditLog(r, actor(sessionFrom(r)), "oidc.setup_failed", map[string]any{"authentik": f.AKURL, "step": steps[len(steps)-1].Name})
-		fail(http.StatusBadGateway, "Setup stopped at “"+steps[len(steps)-1].Name+"”. What it did so far stays in Authentik; fix the problem and run it again.")
+		// 424, not 502: Cloudflare and some proxies replace a 502 page with
+		// their own, which would hide the step list from the admin.
+		fail(http.StatusFailedDependency, "Setup stopped at “"+steps[len(steps)-1].Name+"”. What it did so far stays in Authentik; fix the problem and run it again.")
 		return
 	}
 	if err := s.saveGeneratedDraft(r, f.AKURL, res.Issuer, res.ClientID, res.ClientSecret, res.DiscoveryToken, "oidc.setup_run",

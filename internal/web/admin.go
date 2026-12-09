@@ -300,7 +300,8 @@ func (s *Server) startTest(w http.ResponseWriter, r *http.Request) {
 	u, err := s.OIDC.Begin(ctx, w, set, auth.ModeTest, "", sessionFrom(r).ID)
 	if err != nil {
 		s.Log.Warn("starting OIDC test", "err", err)
-		s.renderAuth(w, r, http.StatusBadGateway, nil, "The test couldn't start: "+err.Error(), "")
+		// 424, not 502, so a proxy like Cloudflare doesn't hide the message.
+		s.renderAuth(w, r, http.StatusFailedDependency, nil, "The test couldn't start: "+err.Error(), "")
 		return
 	}
 	http.Redirect(w, r, u, http.StatusSeeOther)
