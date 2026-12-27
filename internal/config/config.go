@@ -29,6 +29,7 @@ type Config struct {
 	TrustedProxies     []netip.Prefix
 	SessionTTL         time.Duration
 	SessionIdle        time.Duration
+	AppCacheTTL        time.Duration
 	LogLevel           string
 	LogFormat          string
 	CAFile             string
@@ -55,6 +56,7 @@ func Load(getenv Getenv) (*Config, error) {
 		SecretKey:          p.secret("HEARTHPORT_SECRET_KEY"),
 		SessionTTL:         p.duration("HEARTHPORT_SESSION_TTL", 12*time.Hour),
 		SessionIdle:        p.duration("HEARTHPORT_SESSION_IDLE", 2*time.Hour),
+		AppCacheTTL:        p.duration("HEARTHPORT_APP_CACHE_TTL", 60*time.Second),
 		LogLevel:           strings.ToLower(p.str("HEARTHPORT_LOG_LEVEL", "info")),
 		LogFormat:          strings.ToLower(p.str("HEARTHPORT_LOG_FORMAT", "text")),
 		CAFile:             p.str("HEARTHPORT_CA_FILE", ""),

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/kahooli/hearthport/internal/auth"
+	"github.com/kahooli/hearthport/internal/discovery"
+	"github.com/kahooli/hearthport/internal/store"
 )
 
 type ctxKey int
@@ -111,8 +113,8 @@ func (s *Server) checkCSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isUnsafe(r.Method) {
 			limit := int64(64 << 10)
-			if r.URL.Path == "/admin/branding" {
-				limit = maxLogoBytes + 64<<10 // the logo upload
+			if r.URL.Path == "/admin/branding" || strings.HasPrefix(r.URL.Path, "/admin/catalog/services") {
+				limit = 2*maxLogoBytes + 64<<10 // the logo or icon uploads
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			host := ""
@@ -180,4 +182,65 @@ func (s *Server) requireAdmin(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+type appsKey struct{}
+
+// appsState is the signed-in user's Authentik app list, as requireAccess
+// found it. Err is set when there was no list at all (local sessions,
+// Authentik unreachable with nothing cached).
+type appsState struct {
+	Result discovery.Result
+	Err    error
+	Local  bool
+}
+
+func appsFrom(r *http.Request) *appsState {
+	if a, ok := r.Context().Value(appsKey{}).(*appsState); ok {
+		return a
+	}
+	return &appsState{Err: discovery.ErrNotConfigured}
+}
+
+// requireAccess re-checks an OIDC user's access on each page (§4.5): when a
+// fresh app list from Authentik no longer has Hearthport's own app, the
+// session ends. A stale list, or no list because Authentik is down, never
+// ends a session.
+func (s *Server) requireAccess(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sess := sessionFrom(r)
+		st := &appsState{}
+		switch {
+		case sess.Kind != store.SessionOIDC:
+			st.Local, st.Err = true, discovery.ErrNotConfigured
+		case sess.Data.AKPK == nil:
+			st.Err = discovery.ErrNotConfigured
+		default:
+			refresh := r.Method == http.MethodGet && r.URL.Query().Get("refresh") == "1"
+			st.Result, st.Err = s.Discovery.Apps(r.Context(), sess.Subject, *sess.Data.AKPK, refresh)
+			if st.Err == nil && !st.Result.Stale && !st.Result.HasAccess {
+				s.revoke(w, r, sess)
+				return
+			}
+			if st.Err != nil {
+				s.Log.Warn("couldn't list the user's Authentik apps", "user", sess.Data.Username, "err", st.Err)
+			}
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), appsKey{}, st)))
+	})
+}
+
+// revoke ends a session whose user lost access in Authentik.
+func (s *Server) revoke(w http.ResponseWriter, r *http.Request, sess *auth.Session) {
+	if err := s.Sessions.Destroy(r.Context(), w, sess); err != nil {
+		s.Log.Error("deleting session", "err", err)
+	}
+	s.Discovery.Forget(sess.Subject)
+	s.auditLog(r, actor(sess), "oidc.access_revoked", map[string]any{"sub": sess.Subject})
+	s.Log.Warn("user no longer has access to Hearthport in Authentik; session ended", "user", sess.Data.Username)
+	if wantsFragment(r) || isUnsafe(r.Method) {
+		http.Error(w, "your access to Hearthport has been removed", http.StatusUnauthorized)
+		return
+	}
+	http.Redirect(w, r, "/login?revoked=1", http.StatusSeeOther)
 }

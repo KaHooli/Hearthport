@@ -162,7 +162,9 @@ type App struct {
 	Group        string `json:"group"`
 	LaunchURL    string `json:"launch_url"`
 	MetaIcon     string `json:"meta_icon"`
+	MetaIconURL  string `json:"meta_icon_url"`
 	MetaDesc     string `json:"meta_description"`
+	MetaPub      string `json:"meta_publisher"`
 	MetaHide     bool   `json:"meta_hide"`
 	OpenInNewTab bool   `json:"open_in_new_tab"`
 }

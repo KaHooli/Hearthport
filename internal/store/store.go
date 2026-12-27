@@ -77,9 +77,120 @@ type Store interface {
 	UpsertUser(ctx context.Context, u User) error
 	GetUser(ctx context.Context, sub string) (*User, error)
 
+	// Catalog (§5.1). GetCatalog reads everything in one transaction. Every
+	// write also adds its audit entry, in the same transaction. Writes return
+	// ErrConflict when a slug or Authentik app is already taken.
+	GetCatalog(ctx context.Context) (*Catalog, error)
+	// SaveService creates (ID 0) or updates a service and replaces its
+	// groups, app links and placements. It returns the service's ID.
+	SaveService(ctx context.Context, svc Service, placements []Placement, audit AuditEntry) (int64, error)
+	DeleteService(ctx context.Context, id int64, audit AuditEntry) error
+	// SaveCategory creates (ID 0, appended last) or updates a category; its
+	// Sections are ignored.
+	SaveCategory(ctx context.Context, c Category, audit AuditEntry) (int64, error)
+	DeleteCategory(ctx context.Context, id int64, audit AuditEntry) error
+	// SaveSection creates (ID 0, appended last in its category) or updates a
+	// section's title and kind.
+	SaveSection(ctx context.Context, sec Section, audit AuditEntry) (int64, error)
+	DeleteSection(ctx context.Context, id int64, audit AuditEntry) error
+	// ReorderCategories, ReorderSections and ReorderPlacements set sort_order
+	// to each ID's position in the list.
+	ReorderCategories(ctx context.Context, ids []int64, audit AuditEntry) error
+	ReorderSections(ctx context.Context, ids []int64, audit AuditEntry) error
+	ReorderPlacements(ctx context.Context, sectionID int64, serviceIDs []int64, audit AuditEntry) error
+	// ApplyStarterTemplate creates the given categories and their sections,
+	// in order. It returns ErrNotEmpty if any category exists.
+	ApplyStarterTemplate(ctx context.Context, cats []Category, audit AuditEntry) error
+
 	CreateUpload(ctx context.Context, u Upload) (int64, error)
 	GetUpload(ctx context.Context, id int64) (*Upload, error)
 	DeleteUpload(ctx context.Context, id int64) error
+}
+
+// ErrConflict is returned when a write would duplicate a unique value, such
+// as a category slug or a service's Authentik app.
+var ErrConflict = errors.New("already exists")
+
+// ErrNotEmpty is returned by ApplyStarterTemplate when the catalog already
+// has categories.
+var ErrNotEmpty = errors.New("the catalog already has categories")
+
+// Service sources and visibilities (§5.1).
+const (
+	SourceAuthentik = "authentik"
+	SourceLink      = "link"
+
+	VisibleAll    = "all"
+	VisibleGroups = "groups"
+)
+
+// Section kinds (§5.1).
+const (
+	KindRequest = "request"
+	KindConsume = "consume"
+	KindOther   = "other"
+)
+
+// Catalog is the whole catalog: services by name, categories in order, each
+// with its sections in order, each with its placements in order.
+type Catalog struct {
+	Services   []Service
+	Categories []Category
+}
+
+// Service is one row of services, with its groups and app links.
+type Service struct {
+	ID             int64
+	Source         string // SourceAuthentik or SourceLink
+	AKSlug         string // Authentik services only
+	Name           string
+	URL            string // launch URL; for Authentik services it overrides Authentik's
+	Icon           string // built-in icon name or http(s) image URL
+	IconUploadID   *int64 // an uploaded icon, which wins over Icon
+	Description    string
+	InstructionsMD string
+	NewTab         bool
+	Visibility     string   // custom links: VisibleAll or VisibleGroups
+	Groups         []string // custom links with VisibleGroups
+	Enabled        bool
+	AppLinks       []AppLink
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+// AppLink is a store or download link for one platform.
+type AppLink struct {
+	Platform string
+	URL      string
+}
+
+// Category is a left-menu entry.
+type Category struct {
+	ID        int64
+	Slug      string
+	Name      string
+	Icon      string
+	IntroMD   string
+	SortOrder int
+	Sections  []Section
+}
+
+// Section is a titled group of services within a category.
+type Section struct {
+	ID         int64
+	CategoryID int64
+	Title      string
+	Kind       string // KindRequest, KindConsume or KindOther
+	SortOrder  int
+	Placements []Placement
+}
+
+// Placement puts a service in a section.
+type Placement struct {
+	SectionID int64
+	ServiceID int64
+	NoteMD    string
+	SortOrder int
 }
 
 // ErrNotTested is returned by ConfirmOIDC when the draft hasn't passed a test

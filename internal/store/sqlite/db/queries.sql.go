@@ -52,6 +52,17 @@ func (q *Queries) ConfirmOIDCDraft(ctx context.Context, arg ConfirmOIDCDraftPara
 	return result.RowsAffected()
 }
 
+const countCategories = `-- name: CountCategories :one
+SELECT COUNT(*) FROM categories
+`
+
+func (q *Queries) CountCategories(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countCategories)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createLocalUser = `-- name: CreateLocalUser :one
 INSERT INTO local_users (username, password_hash, must_change, created_at, updated_at)
 VALUES (?1, ?2, ?3, ?4, ?4)
@@ -140,6 +151,27 @@ func (q *Queries) CreateUpload(ctx context.Context, arg CreateUploadParams) (int
 	return id, err
 }
 
+const deleteAppLinks = `-- name: DeleteAppLinks :exec
+DELETE FROM service_app_links WHERE service_id = ?1
+`
+
+func (q *Queries) DeleteAppLinks(ctx context.Context, serviceID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteAppLinks, serviceID)
+	return err
+}
+
+const deleteCategory = `-- name: DeleteCategory :execrows
+DELETE FROM categories WHERE id = ?1
+`
+
+func (q *Queries) DeleteCategory(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCategory, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :execrows
 DELETE FROM sessions WHERE expires_at <= ?1 OR last_seen_at <= ?2
 `
@@ -167,6 +199,48 @@ func (q *Queries) DeleteOIDCDraft(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const deleteSection = `-- name: DeleteSection :execrows
+DELETE FROM sections WHERE id = ?1
+`
+
+func (q *Queries) DeleteSection(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteSection, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteService = `-- name: DeleteService :execrows
+DELETE FROM services WHERE id = ?1
+`
+
+func (q *Queries) DeleteService(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteService, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteServiceGroups = `-- name: DeleteServiceGroups :exec
+DELETE FROM service_groups WHERE service_id = ?1
+`
+
+func (q *Queries) DeleteServiceGroups(ctx context.Context, serviceID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteServiceGroups, serviceID)
+	return err
+}
+
+const deleteServicePlacements = `-- name: DeleteServicePlacements :exec
+DELETE FROM placements WHERE service_id = ?1
+`
+
+func (q *Queries) DeleteServicePlacements(ctx context.Context, serviceID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteServicePlacements, serviceID)
+	return err
 }
 
 const deleteSession = `-- name: DeleteSession :exec
@@ -333,6 +407,54 @@ func (q *Queries) GetUser(ctx context.Context, sub string) (User, error) {
 	return i, err
 }
 
+const insertAppLink = `-- name: InsertAppLink :exec
+INSERT INTO service_app_links (service_id, platform, url, sort_order)
+VALUES (?1, ?2, ?3, ?4)
+`
+
+type InsertAppLinkParams struct {
+	ServiceID int64
+	Platform  string
+	Url       string
+	SortOrder int64
+}
+
+func (q *Queries) InsertAppLink(ctx context.Context, arg InsertAppLinkParams) error {
+	_, err := q.db.ExecContext(ctx, insertAppLink,
+		arg.ServiceID,
+		arg.Platform,
+		arg.Url,
+		arg.SortOrder,
+	)
+	return err
+}
+
+const insertCategory = `-- name: InsertCategory :one
+INSERT INTO categories (slug, name, icon, intro_md, sort_order)
+VALUES (?1, ?2, ?3, ?4,
+    (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories))
+RETURNING id
+`
+
+type InsertCategoryParams struct {
+	Slug    string
+	Name    string
+	Icon    string
+	IntroMd string
+}
+
+func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertCategory,
+		arg.Slug,
+		arg.Name,
+		arg.Icon,
+		arg.IntroMd,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertOIDCDraft = `-- name: InsertOIDCDraft :one
 INSERT INTO oidc_configs (state, issuer_url, client_id, client_secret_enc, scopes, claim_map_json,
     admin_groups_json, ak_base_url, ak_token_enc, ak_app_slug, created_by, created_at, updated_at)
@@ -395,6 +517,139 @@ func (q *Queries) InsertOIDCDraft(ctx context.Context, arg InsertOIDCDraftParams
 	return i, err
 }
 
+const insertPlacement = `-- name: InsertPlacement :exec
+INSERT INTO placements (section_id, service_id, note_md, sort_order)
+VALUES (?1, ?2, ?3, ?4)
+`
+
+type InsertPlacementParams struct {
+	SectionID int64
+	ServiceID int64
+	NoteMd    string
+	SortOrder int64
+}
+
+func (q *Queries) InsertPlacement(ctx context.Context, arg InsertPlacementParams) error {
+	_, err := q.db.ExecContext(ctx, insertPlacement,
+		arg.SectionID,
+		arg.ServiceID,
+		arg.NoteMd,
+		arg.SortOrder,
+	)
+	return err
+}
+
+const insertSection = `-- name: InsertSection :one
+INSERT INTO sections (category_id, title, kind, sort_order)
+VALUES (?1, ?2, ?3,
+    (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM sections WHERE category_id = ?1))
+RETURNING id
+`
+
+type InsertSectionParams struct {
+	CategoryID int64
+	Title      string
+	Kind       string
+}
+
+func (q *Queries) InsertSection(ctx context.Context, arg InsertSectionParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertSection, arg.CategoryID, arg.Title, arg.Kind)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertService = `-- name: InsertService :one
+INSERT INTO services (source, ak_slug, name, url, icon, icon_upload_id, description, instructions_md,
+    new_tab, visibility, enabled, created_at, updated_at)
+VALUES (?1, ?2, ?3, ?4, ?5,
+    ?6, ?7, ?8, ?9,
+    ?10, ?11, ?12, ?12)
+RETURNING id
+`
+
+type InsertServiceParams struct {
+	Source         string
+	AkSlug         sql.NullString
+	Name           string
+	Url            string
+	Icon           string
+	IconUploadID   sql.NullInt64
+	Description    string
+	InstructionsMd string
+	NewTab         int64
+	Visibility     string
+	Enabled        int64
+	Now            int64
+}
+
+func (q *Queries) InsertService(ctx context.Context, arg InsertServiceParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertService,
+		arg.Source,
+		arg.AkSlug,
+		arg.Name,
+		arg.Url,
+		arg.Icon,
+		arg.IconUploadID,
+		arg.Description,
+		arg.InstructionsMd,
+		arg.NewTab,
+		arg.Visibility,
+		arg.Enabled,
+		arg.Now,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertServiceGroup = `-- name: InsertServiceGroup :exec
+INSERT INTO service_groups (service_id, group_name) VALUES (?1, ?2)
+`
+
+type InsertServiceGroupParams struct {
+	ServiceID int64
+	GroupName string
+}
+
+func (q *Queries) InsertServiceGroup(ctx context.Context, arg InsertServiceGroupParams) error {
+	_, err := q.db.ExecContext(ctx, insertServiceGroup, arg.ServiceID, arg.GroupName)
+	return err
+}
+
+const listAppLinks = `-- name: ListAppLinks :many
+SELECT id, service_id, platform, url, sort_order FROM service_app_links ORDER BY service_id, sort_order, id
+`
+
+func (q *Queries) ListAppLinks(ctx context.Context) ([]ServiceAppLink, error) {
+	rows, err := q.db.QueryContext(ctx, listAppLinks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ServiceAppLink
+	for rows.Next() {
+		var i ServiceAppLink
+		if err := rows.Scan(
+			&i.ID,
+			&i.ServiceID,
+			&i.Platform,
+			&i.Url,
+			&i.SortOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAudit = `-- name: ListAudit :many
 SELECT id, at, actor, "action", detail_json FROM audit_log ORDER BY id DESC LIMIT ?1
 `
@@ -414,6 +669,174 @@ func (q *Queries) ListAudit(ctx context.Context, maxRows int64) ([]AuditLog, err
 			&i.Actor,
 			&i.Action,
 			&i.DetailJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCategories = `-- name: ListCategories :many
+SELECT id, slug, name, icon, intro_md, sort_order FROM categories ORDER BY sort_order, id
+`
+
+func (q *Queries) ListCategories(ctx context.Context) ([]Category, error) {
+	rows, err := q.db.QueryContext(ctx, listCategories)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Category
+	for rows.Next() {
+		var i Category
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Icon,
+			&i.IntroMd,
+			&i.SortOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlacements = `-- name: ListPlacements :many
+SELECT section_id, service_id, note_md, sort_order FROM placements ORDER BY section_id, sort_order, service_id
+`
+
+func (q *Queries) ListPlacements(ctx context.Context) ([]Placement, error) {
+	rows, err := q.db.QueryContext(ctx, listPlacements)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Placement
+	for rows.Next() {
+		var i Placement
+		if err := rows.Scan(
+			&i.SectionID,
+			&i.ServiceID,
+			&i.NoteMd,
+			&i.SortOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSections = `-- name: ListSections :many
+SELECT id, category_id, title, kind, sort_order FROM sections ORDER BY category_id, sort_order, id
+`
+
+func (q *Queries) ListSections(ctx context.Context) ([]Section, error) {
+	rows, err := q.db.QueryContext(ctx, listSections)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Section
+	for rows.Next() {
+		var i Section
+		if err := rows.Scan(
+			&i.ID,
+			&i.CategoryID,
+			&i.Title,
+			&i.Kind,
+			&i.SortOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listServiceGroups = `-- name: ListServiceGroups :many
+SELECT service_id, group_name FROM service_groups ORDER BY service_id, group_name
+`
+
+func (q *Queries) ListServiceGroups(ctx context.Context) ([]ServiceGroup, error) {
+	rows, err := q.db.QueryContext(ctx, listServiceGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ServiceGroup
+	for rows.Next() {
+		var i ServiceGroup
+		if err := rows.Scan(&i.ServiceID, &i.GroupName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listServices = `-- name: ListServices :many
+SELECT id, source, ak_slug, name, url, icon, icon_upload_id, description, instructions_md, new_tab, visibility, enabled, created_at, updated_at FROM services ORDER BY name, id
+`
+
+func (q *Queries) ListServices(ctx context.Context) ([]Service, error) {
+	rows, err := q.db.QueryContext(ctx, listServices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Service
+	for rows.Next() {
+		var i Service
+		if err := rows.Scan(
+			&i.ID,
+			&i.Source,
+			&i.AkSlug,
+			&i.Name,
+			&i.Url,
+			&i.Icon,
+			&i.IconUploadID,
+			&i.Description,
+			&i.InstructionsMd,
+			&i.NewTab,
+			&i.Visibility,
+			&i.Enabled,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -452,6 +875,20 @@ func (q *Queries) RecordOIDCTest(ctx context.Context, arg RecordOIDCTestParams) 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setCategoryOrder = `-- name: SetCategoryOrder :exec
+UPDATE categories SET sort_order = ?1 WHERE id = ?2
+`
+
+type SetCategoryOrderParams struct {
+	SortOrder int64
+	ID        int64
+}
+
+func (q *Queries) SetCategoryOrder(ctx context.Context, arg SetCategoryOrderParams) error {
+	_, err := q.db.ExecContext(ctx, setCategoryOrder, arg.SortOrder, arg.ID)
+	return err
 }
 
 const setLocalPassword = `-- name: SetLocalPassword :execrows
@@ -517,6 +954,36 @@ func (q *Queries) SetMustChange(ctx context.Context, arg SetMustChangeParams) (i
 	return result.RowsAffected()
 }
 
+const setPlacementOrder = `-- name: SetPlacementOrder :exec
+UPDATE placements SET sort_order = ?1
+WHERE section_id = ?2 AND service_id = ?3
+`
+
+type SetPlacementOrderParams struct {
+	SortOrder int64
+	SectionID int64
+	ServiceID int64
+}
+
+func (q *Queries) SetPlacementOrder(ctx context.Context, arg SetPlacementOrderParams) error {
+	_, err := q.db.ExecContext(ctx, setPlacementOrder, arg.SortOrder, arg.SectionID, arg.ServiceID)
+	return err
+}
+
+const setSectionOrder = `-- name: SetSectionOrder :exec
+UPDATE sections SET sort_order = ?1 WHERE id = ?2
+`
+
+type SetSectionOrderParams struct {
+	SortOrder int64
+	ID        int64
+}
+
+func (q *Queries) SetSectionOrder(ctx context.Context, arg SetSectionOrderParams) error {
+	_, err := q.db.ExecContext(ctx, setSectionOrder, arg.SortOrder, arg.ID)
+	return err
+}
+
 const setSetting = `-- name: SetSetting :exec
 INSERT INTO settings (key, value_json, updated_at) VALUES (?1, ?2, ?3)
 ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
@@ -554,6 +1021,34 @@ type TouchSessionParams struct {
 func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
 	_, err := q.db.ExecContext(ctx, touchSession, arg.LastSeenAt, arg.ID)
 	return err
+}
+
+const updateCategory = `-- name: UpdateCategory :execrows
+UPDATE categories SET slug = ?1, name = ?2, icon = ?3,
+    intro_md = ?4
+WHERE id = ?5
+`
+
+type UpdateCategoryParams struct {
+	Slug    string
+	Name    string
+	Icon    string
+	IntroMd string
+	ID      int64
+}
+
+func (q *Queries) UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateCategory,
+		arg.Slug,
+		arg.Name,
+		arg.Icon,
+		arg.IntroMd,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateOIDCDraft = `-- name: UpdateOIDCDraft :one
@@ -616,6 +1111,71 @@ func (q *Queries) UpdateOIDCDraft(ctx context.Context, arg UpdateOIDCDraftParams
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const updateSection = `-- name: UpdateSection :execrows
+UPDATE sections SET title = ?1, kind = ?2 WHERE id = ?3
+`
+
+type UpdateSectionParams struct {
+	Title string
+	Kind  string
+	ID    int64
+}
+
+func (q *Queries) UpdateSection(ctx context.Context, arg UpdateSectionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateSection, arg.Title, arg.Kind, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateService = `-- name: UpdateService :execrows
+UPDATE services SET source = ?1, ak_slug = ?2, name = ?3,
+    url = ?4, icon = ?5, icon_upload_id = ?6,
+    description = ?7, instructions_md = ?8,
+    new_tab = ?9, visibility = ?10, enabled = ?11,
+    updated_at = ?12
+WHERE id = ?13
+`
+
+type UpdateServiceParams struct {
+	Source         string
+	AkSlug         sql.NullString
+	Name           string
+	Url            string
+	Icon           string
+	IconUploadID   sql.NullInt64
+	Description    string
+	InstructionsMd string
+	NewTab         int64
+	Visibility     string
+	Enabled        int64
+	Now            int64
+	ID             int64
+}
+
+func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateService,
+		arg.Source,
+		arg.AkSlug,
+		arg.Name,
+		arg.Url,
+		arg.Icon,
+		arg.IconUploadID,
+		arg.Description,
+		arg.InstructionsMd,
+		arg.NewTab,
+		arg.Visibility,
+		arg.Enabled,
+		arg.Now,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateSessionData = `-- name: UpdateSessionData :exec

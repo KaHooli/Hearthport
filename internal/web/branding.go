@@ -391,7 +391,7 @@ func (s *Server) saveBranding(w http.ResponseWriter, r *http.Request) {
 // message for the admin.
 func (s *Server) readImageUpload(r *http.Request, field, kind, what string) (int64, string) {
 	f, hdr, err := r.FormFile(field)
-	if errors.Is(err, http.ErrMissingFile) {
+	if errors.Is(err, http.ErrMissingFile) || errors.Is(err, http.ErrNotMultipart) {
 		return 0, ""
 	}
 	if err != nil {

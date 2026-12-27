@@ -852,12 +852,17 @@ Dockerfile, Makefile, .github/workflows/
 - "Set up with Authentik" (one-time token) and blueprint download (§4.2.1, §4.2.2), tested against the throwaway Authentik in CI.
 - Admin role mapping from groups.
 
-**Phase 3: App discovery, catalog & portal UI**
-- Authentik API client (service-account token), pagination, cache, stale fallback.
-- Access check at login and on refresh (§4.5).
-- Catalog: services (Authentik and custom links), categories, sections, placements, "Other", starter template, admin UI with preview (§5.1).
-- Portal layout with left category menu and mobile drawer; category pages with service cards, instructions and app links; search (§5.2).
-- Dashboard: getting-started guide, announcements, favourites, category overview cards (§5.2).
+**Phase 3: App discovery, catalog & portal UI**, in three pull requests:
+- **3a**:
+  - Authentik API client (service-account token), pagination, per-user cache (`HEARTHPORT_APP_CACHE_TTL`), stale fallback.
+  - Access check at login and on refresh (§4.5).
+  - Icon proxy, so the CSP keeps `img-src 'self'`.
+  - Catalog: services (Authentik and custom links), categories, sections, placements, "Other", starter template, `/admin/catalog` (§5.1).
+- **3b**:
+  - Portal layout with left category menu and mobile drawer.
+  - Category pages with service cards, instructions and app links; Other; search; favourites (§5.2).
+  - Catalog preview as a group.
+- **3c**: Dashboard: getting-started guide, announcements, favourites, category overview cards, `/admin/dashboard` (§5.2).
 
 **Phase 4: Integrations**
 - Integration framework: interface, admin settings with test connection, encrypted keys, cache, htmx widgets, image proxy (§5.3).

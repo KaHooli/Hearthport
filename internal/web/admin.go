@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/kahooli/hearthport/internal/auth"
 	"github.com/kahooli/hearthport/internal/authentik"
+	"github.com/kahooli/hearthport/internal/catalog"
 	"github.com/kahooli/hearthport/internal/store"
 )
 
@@ -186,11 +186,6 @@ func splitList(v string) []string {
 	return out
 }
 
-func validHTTPURL(v string) bool {
-	u, err := url.Parse(v)
-	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil
-}
-
 // saveAuth saves the manual form as the draft (§4.2: editing a confirmed
 // config makes a new draft; the confirmed one stays active).
 func (s *Server) saveAuth(w http.ResponseWriter, r *http.Request) {
@@ -226,7 +221,7 @@ func (s *Server) saveAuth(w http.ResponseWriter, r *http.Request) {
 
 	adminGroups := splitList(f.AdminGroups)
 	switch {
-	case !validHTTPURL(f.Issuer):
+	case !catalog.ValidURL(f.Issuer):
 		fail("The issuer URL must be an absolute https:// (or http://) address.")
 		return
 	case f.ClientID == "":
@@ -238,7 +233,7 @@ func (s *Server) saveAuth(w http.ResponseWriter, r *http.Request) {
 	case len(adminGroups) == 0:
 		fail("Enter at least one admin group, or nobody could pass the test.")
 		return
-	case f.AKBaseURL != "" && !validHTTPURL(f.AKBaseURL):
+	case f.AKBaseURL != "" && !catalog.ValidURL(f.AKBaseURL):
 		fail("The Authentik address must be an absolute https:// (or http://) address.")
 		return
 	case !f.HasAKToken:

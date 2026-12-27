@@ -458,6 +458,9 @@ type Callback struct {
 	ClaimNames []string
 	Checks     []Check
 	AppCount   int
+	// Apps is the user's app list from the access check, so the portal
+	// can start from it instead of asking Authentik again.
+	Apps []authentik.App
 	// HasAccess is the §4.5 check: Hearthport's app is in the user's list.
 	HasAccess bool
 	// AccessError is set when the access check couldn't run at all (no
@@ -675,7 +678,7 @@ func (o *OIDC) checkAccess(ctx context.Context, s *OIDCSettings, id *Identity, c
 		cb.add("Discovery token lists your apps", false, detail)
 		return
 	}
-	cb.AppCount = len(apps)
+	cb.AppCount, cb.Apps = len(apps), apps
 	cb.add("Discovery token lists your apps", true, fmt.Sprintf("%d app(s)", len(apps)))
 	cb.HasAccess = authentik.HasApp(apps, s.AKAppSlug)
 	if cb.HasAccess {

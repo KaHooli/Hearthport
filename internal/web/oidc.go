@@ -139,6 +139,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		s.errorPage(w, r, http.StatusInternalServerError, "Sign-in failed because of a server error. Try again.")
 		return
 	}
+	s.Discovery.Seed(id.Sub, cb.Apps, cb.Settings)
 	s.auditLog(r, "oidc:"+id.Username, "oidc.login", map[string]any{"sub": id.Sub, "role": cb.Role})
 	http.Redirect(w, r, safeReturnTo(cb.ReturnTo), http.StatusSeeOther)
 }

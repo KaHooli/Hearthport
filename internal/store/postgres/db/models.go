@@ -18,6 +18,21 @@ type AuditLog struct {
 	DetailJson string
 }
 
+type Category struct {
+	ID        int64
+	Slug      string
+	Name      string
+	Icon      string
+	IntroMd   string
+	SortOrder int32
+}
+
+type Favourite struct {
+	Sub       string
+	ServiceID int64
+	SortOrder int32
+}
+
 type LocalUser struct {
 	ID                int64
 	Username          string
@@ -53,6 +68,51 @@ type OidcConfig struct {
 	CreatedBy       string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type Placement struct {
+	SectionID int64
+	ServiceID int64
+	NoteMd    string
+	SortOrder int32
+}
+
+type Section struct {
+	ID         int64
+	CategoryID int64
+	Title      string
+	Kind       string
+	SortOrder  int32
+}
+
+type Service struct {
+	ID             int64
+	Source         string
+	AkSlug         pgtype.Text
+	Name           string
+	Url            string
+	Icon           string
+	IconUploadID   pgtype.Int8
+	Description    string
+	InstructionsMd string
+	NewTab         bool
+	Visibility     string
+	Enabled        bool
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type ServiceAppLink struct {
+	ID        int64
+	ServiceID int64
+	Platform  string
+	Url       string
+	SortOrder int32
+}
+
+type ServiceGroup struct {
+	ServiceID int64
+	GroupName string
 }
 
 type Session struct {

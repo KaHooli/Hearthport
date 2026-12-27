@@ -1,0 +1,108 @@
+{{template "head" .}}
+{{template "topbar" .}}
+<main id="main" class="page">
+  {{template "adminnav" .}}
+  <p><a href="/admin/catalog">← Services</a></p>
+  <h2>{{.Heading}}</h2>
+  {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+  {{$f := .F}}
+  <form method="post" action="/admin/catalog/services{{if $f.Svc.ID}}/{{$f.Svc.ID}}{{end}}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="source" value="{{$f.Svc.Source}}">
+    {{if eq $f.Svc.Source "authentik"}}
+    <label>Authentik app slug
+      <input type="text" name="ak_slug" value="{{$f.Svc.AKSlug}}" required maxlength="50" pattern="[a-z0-9_\-]+">
+      <span class="hint">{{if $f.AppName}}Authentik calls this app <strong>{{$f.AppName}}</strong>. {{end}}Only people Authentik lists this app for will see it.</span>
+    </label>
+    {{end}}
+    <label>Name
+      <input type="text" name="name" value="{{$f.Svc.Name}}" required maxlength="80">
+    </label>
+    <label>Short description
+      <input type="text" name="description" value="{{$f.Svc.Description}}" maxlength="300">
+      {{if eq $f.Svc.Source "authentik"}}<span class="hint">Leave empty to use Authentik's description.</span>{{end}}
+    </label>
+    <label>Launch URL
+      <input type="url" name="url" value="{{$f.Svc.URL}}" maxlength="2000" {{if eq $f.Svc.Source "link"}}required {{end}}placeholder="https://">
+      {{if eq $f.Svc.Source "authentik"}}<span class="hint">Leave empty to use Authentik's launch URL.</span>{{end}}
+    </label>
+    <div class="grid2">
+      <label class="inline"><input type="checkbox" name="new_tab" value="1"{{if $f.Svc.NewTab}} checked{{end}}> Open in a new tab</label>
+      <label class="inline"><input type="checkbox" name="enabled" value="1"{{if $f.Svc.Enabled}} checked{{end}}> Show this service</label>
+    </div>
+
+    <fieldset>
+      <legend>Icon</legend>
+      <div class="grid2">
+        <label>Built-in icon
+          <select name="icon_name">
+            <option value="">None</option>
+            {{range .Icons}}<option value="{{.}}"{{if eq . $f.IconName}} selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </label>
+        <label>Or an image URL
+          <input type="url" name="icon_url" value="{{$f.IconURL}}" maxlength="2000" placeholder="https://">
+        </label>
+      </div>
+      <label>Or upload an image
+        <input type="file" name="icon_file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml">
+        <span class="hint">PNG, JPEG, GIF, WebP or SVG, at most 512 KB. An upload wins over the other choices.{{if eq $f.Svc.Source "authentik"}} With none of these, Authentik's icon is used.{{end}}</span>
+      </label>
+      {{if $f.Svc.IconUploadID}}<div class="logo-preview"><img class="service-icon" src="/img/service/{{$f.Svc.ID}}" alt="Current icon">
+        <label class="inline"><input type="checkbox" name="remove_icon" value="1"> Remove the uploaded icon</label></div>{{end}}
+    </fieldset>
+
+    {{if eq $f.Svc.Source "link"}}
+    <fieldset>
+      <legend>Who sees this link</legend>
+      <label class="inline"><input type="radio" name="visibility" value="all"{{if ne $f.Svc.Visibility "groups"}} checked{{end}}> Everyone who can sign in</label>
+      <label class="inline"><input type="radio" name="visibility" value="groups"{{if eq $f.Svc.Visibility "groups"}} checked{{end}}> Only these Authentik groups</label>
+      <label>Groups
+        <input type="text" name="groups" value="{{$f.GroupsText}}" maxlength="1000" placeholder="family, friends">
+        <span class="hint">Comma-separated, matched against the groups claim.</span>
+      </label>
+    </fieldset>
+    {{end}}
+
+    <label>How to use it
+      <textarea name="instructions" rows="6" maxlength="8000">{{$f.Svc.InstructionsMD}}</textarea>
+      <span class="hint">Markdown, e.g. "Accept the invite email first, then sign in with your account".</span>
+    </label>
+
+    <details class="method"{{if $f.Links}} open{{end}}>
+      <summary>Get the app links</summary>
+      <p class="hint">Store or download links, one per platform. Leave empty to skip.</p>
+      <div class="grid2">
+        {{range .Platforms}}<label>{{.Label}} <input type="url" name="link_{{.Key}}" value="{{index $f.Links .Key}}" maxlength="2000" placeholder="https://"></label>{{end}}
+      </div>
+    </details>
+
+    <fieldset>
+      <legend>Where it appears</legend>
+      {{if .Categories}}
+      {{range .Categories}}{{$c := .}}
+      <div class="place-group">
+        <strong>{{icon $c.Icon}} {{$c.Name}}</strong>
+        {{range $c.Sections}}
+        <div class="place-row">
+          <label class="inline"><input type="checkbox" name="place" value="{{.ID}}"{{if index $f.Placed .ID}} checked{{end}}> {{.Title}}</label>
+          <label><span class="visually-hidden">Note for {{$c.Name}} › {{.Title}}</span>
+            <input type="text" name="note_{{.ID}}" value="{{index $f.Notes .ID}}" maxlength="1000" placeholder="Note for this section (optional)"></label>
+        </div>
+        {{else}}<p class="hint">No sections.</p>{{end}}
+      </div>
+      {{end}}
+      {{else}}<p class="hint">There are no categories yet. <a href="/admin/catalog/categories">Add some</a> first, or leave the service unplaced{{if eq $f.Svc.Source "authentik"}} to show it under Other{{end}}.</p>{{end}}
+    </fieldset>
+
+    <div class="actions"><button type="submit" class="button-primary">Save service</button></div>
+  </form>
+  {{if $f.Svc.ID}}
+  <form method="post" action="/admin/catalog/services/{{$f.Svc.ID}}/delete" class="danger">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button type="submit" class="button-danger">Delete {{$f.Svc.Name}}</button>
+    {{if eq $f.Svc.Source "authentik"}}<span class="hint">The app itself stays in Authentik and will show under Other.</span>{{end}}
+  </form>
+  {{end}}
+</main>
+{{template "foot" .}}

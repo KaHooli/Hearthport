@@ -16,6 +16,11 @@ var staticFS embed.FS
 //go:embed templates/*.html
 var templateFS embed.FS
 
+// lucideFS holds the built-in icons (Lucide, ISC licence; see lucide/LICENSE).
+//
+//go:embed lucide
+var lucideFS embed.FS
+
 // assets serves embedded static files. URLs carry a content hash
 // (?v=…), so a matching request can be cached for a year (§5.4 groundwork).
 type assets struct {
