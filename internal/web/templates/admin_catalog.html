@@ -1,0 +1,175 @@
+{{template "head" .}}
+{{template "topbar" .}}
+<main id="main" class="page page-wide">
+  {{template "adminnav" .}}
+  <h2>Catalog</h2>
+  <p class="hint">Arrange the apps people can use into categories and sections, and explain how to use them. The catalog never gives anyone access: Authentik decides who sees each Authentik app.</p>
+  <nav class="tabs" aria-label="Catalog">
+    <a href="/admin/catalog"{{if eq .Tab "services"}} aria-current="page"{{end}}>Services</a>
+    <a href="/admin/catalog/categories"{{if eq .Tab "categories"}} aria-current="page"{{end}}>Categories &amp; sections</a>
+    <a href="/admin/catalog/unplaced"{{if eq .Tab "unplaced"}} aria-current="page"{{end}}>Unplaced apps</a>
+  </nav>
+  {{if .Notice}}<div class="alert alert-ok" role="status">{{.Notice}}</div>{{end}}
+
+  {{if eq .Tab "services"}}
+  <div class="actions">
+    <a class="button button-primary" href="/admin/catalog/services/new">Add a custom link</a>
+    <form method="get" action="/admin/catalog/services/new" class="inline-form">
+      <input type="hidden" name="source" value="authentik">
+      <label class="inline"><span class="visually-hidden">Authentik app slug</span>
+        <input type="text" name="slug" placeholder="Authentik app slug" required pattern="[a-z0-9_\-]+" maxlength="50"></label>
+      <button type="submit" class="button">Add an Authentik app</button>
+    </form>
+  </div>
+  {{if .Services}}
+  <table class="list">
+    <thead><tr><th scope="col">Service</th><th scope="col">Source</th><th scope="col">Placed in</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+    {{range .Services}}
+    <tr id="service-{{.ID}}">
+      <td><strong>{{.Name}}</strong>{{if not .Enabled}} <span class="badge badge-muted">Hidden</span>{{end}}
+        {{if .Description}}<br><span class="hint">{{.Description}}</span>{{end}}</td>
+      <td>{{if eq .Source "authentik"}}Authentik <code>{{.AKSlug}}</code>{{else}}Link{{if eq .Visibility "groups"}} · {{range $i, $g := .Groups}}{{if $i}}, {{end}}{{$g}}{{end}}{{else}} · everyone{{end}}{{end}}</td>
+      <td>{{if .Placements}}{{.Placements}} section{{if ne .Placements 1}}s{{end}}{{else}}<span class="hint">Not placed{{if eq .Source "authentik"}}: shown under Other{{end}}</span>{{end}}</td>
+      <td><a href="/admin/catalog/services/{{.ID}}">Edit<span class="visually-hidden"> {{.Name}}</span></a></td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p>No services yet. Add an Authentik app from <a href="/admin/catalog/unplaced">Unplaced apps</a>, or add a custom link.</p>
+  {{end}}
+  {{end}}
+
+  {{if eq .Tab "categories"}}
+  {{if not .Cat.Categories}}
+  <div class="empty">
+    <p>No categories yet. Start with the <strong>Media server</strong> template (TV, Movies, Music, Books and Comics, each with Request and Watch, Listen or Read sections), or add your own below.</p>
+    <form method="post" action="/admin/catalog/template">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="button-primary">Apply the Media server template</button>
+    </form>
+  </div>
+  {{end}}
+  {{$csrf := .CSRF}}{{$icons := .Icons}}{{$kinds := .Kinds}}{{$cat := .Cat}}
+  {{range $ci, $c := .Cat.Categories}}
+  <section class="category" id="category-{{$c.ID}}" aria-labelledby="category-{{$c.ID}}-name">
+    <div class="category-head">
+      <h3 id="category-{{$c.ID}}-name">{{icon $c.Icon}} {{$c.Name}} <span class="hint">/c/{{$c.Slug}}</span></h3>
+      <div class="move">
+        <form method="post" action="/admin/catalog/categories/{{$c.ID}}/move"><input type="hidden" name="csrf" value="{{$csrf}}">
+          <button type="submit" name="dir" value="up" class="button-icon"{{if eq $ci 0}} disabled{{end}} aria-label="Move {{$c.Name}} up">↑</button>
+          <button type="submit" name="dir" value="down" class="button-icon" aria-label="Move {{$c.Name}} down">↓</button></form>
+      </div>
+    </div>
+    <details>
+      <summary>Edit category</summary>
+      <form method="post" action="/admin/catalog/categories/{{$c.ID}}">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <div class="grid2">
+          <label>Name <input type="text" name="name" value="{{$c.Name}}" required maxlength="40"></label>
+          <label>Slug <input type="text" name="slug" value="{{$c.Slug}}" required maxlength="48" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
+          <label>Icon {{template "iconselect" (dict "Name" "icon" "Value" $c.Icon "Icons" $icons)}}</label>
+        </div>
+        <label>Intro <textarea name="intro" rows="3" maxlength="4000">{{$c.IntroMD}}</textarea>
+          <span class="hint">Markdown, shown at the top of the category page.</span></label>
+        <div class="actions"><button type="submit" class="button-primary">Save category</button></div>
+      </form>
+      <form method="post" action="/admin/catalog/categories/{{$c.ID}}/delete" class="danger">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <button type="submit" class="button-danger">Delete {{$c.Name}} and its sections</button>
+        <span class="hint">Services stay in the catalog.</span>
+      </form>
+    </details>
+
+    {{range $si, $s := $c.Sections}}
+    <div class="section-box" id="section-{{$s.ID}}">
+      <div class="category-head">
+        <h4>{{icon (kindIcon $s.Kind)}} {{$s.Title}} <span class="badge badge-muted">{{$s.Kind}}</span></h4>
+        <div class="move">
+          <form method="post" action="/admin/catalog/sections/{{$s.ID}}/move"><input type="hidden" name="csrf" value="{{$csrf}}">
+            <button type="submit" name="dir" value="up" class="button-icon"{{if eq $si 0}} disabled{{end}} aria-label="Move {{$s.Title}} up">↑</button>
+            <button type="submit" name="dir" value="down" class="button-icon" aria-label="Move {{$s.Title}} down">↓</button></form>
+        </div>
+      </div>
+      {{if $s.Placements}}
+      <ol class="placements">
+        {{range $pi, $p := $s.Placements}}{{with $cat.Service $p.ServiceID}}
+        <li><a href="/admin/catalog/services/{{.ID}}">{{.Name}}</a>{{if not .Enabled}} <span class="badge badge-muted">Hidden</span>{{end}}
+          <form method="post" action="/admin/catalog/placements/move" class="move"><input type="hidden" name="csrf" value="{{$csrf}}">
+            <input type="hidden" name="section_id" value="{{$s.ID}}"><input type="hidden" name="service_id" value="{{.ID}}">
+            <button type="submit" name="dir" value="up" class="button-icon"{{if eq $pi 0}} disabled{{end}} aria-label="Move {{.Name}} up">↑</button>
+            <button type="submit" name="dir" value="down" class="button-icon" aria-label="Move {{.Name}} down">↓</button></form></li>
+        {{end}}{{end}}
+      </ol>
+      {{else}}<p class="hint">No services here yet. Place services from their edit page.</p>{{end}}
+      <details>
+        <summary>Edit section</summary>
+        <form method="post" action="/admin/catalog/sections/{{$s.ID}}" class="row-form">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <label>Title <input type="text" name="title" value="{{$s.Title}}" required maxlength="60"></label>
+          <label>Type {{template "kindselect" (dict "Value" $s.Kind "Kinds" $kinds)}}</label>
+          <button type="submit" class="button-primary">Save section</button>
+        </form>
+        <form method="post" action="/admin/catalog/sections/{{$s.ID}}/delete" class="danger">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <button type="submit" class="button-danger">Delete section</button>
+        </form>
+      </details>
+    </div>
+    {{end}}
+    <details class="add">
+      <summary>Add a section to {{$c.Name}}</summary>
+      <form method="post" action="/admin/catalog/sections" class="row-form">
+        <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="category_id" value="{{$c.ID}}">
+        <label>Title <input type="text" name="title" required maxlength="60" placeholder="Watch"></label>
+        <label>Type {{template "kindselect" (dict "Value" "consume" "Kinds" $kinds)}}</label>
+        <button type="submit" class="button-primary">Add section</button>
+      </form>
+    </details>
+  </section>
+  {{end}}
+
+  <h3>Add a category</h3>
+  <form method="post" action="/admin/catalog/categories">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="grid2">
+      <label>Name <input type="text" name="name" required maxlength="40" placeholder="Games"></label>
+      <label>Slug <input type="text" name="slug" maxlength="48" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="made from the name">
+        <span class="hint">The page address, /c/<em>slug</em>.</span></label>
+      <label>Icon {{template "iconselect" (dict "Name" "icon" "Value" "" "Icons" .Icons)}}</label>
+    </div>
+    <div class="actions"><button type="submit" class="button-primary">Add category</button></div>
+  </form>
+  {{end}}
+
+  {{if eq .Tab "unplaced"}}
+  <p>Authentik apps that aren't in any section yet. People who can open them see them under <strong>Other</strong> until you place them.</p>
+  {{if .Local}}<div class="alert" role="status">You're signed in with the local admin account, so Hearthport can't list your own Authentik apps. This shows apps seen in the lists of people who have signed in recently. You can also add an app by its slug on the Services tab.</div>{{end}}
+  {{if .AppsError}}<div class="alert alert-error" role="status">Hearthport couldn't get your app list from Authentik. This shows apps seen in other people's lists.</div>{{end}}
+  {{if .Stale}}<div class="alert" role="status">Authentik isn't answering, so this uses your last known app list.</div>{{end}}
+  {{if .Apps}}
+  <table class="list">
+    <thead><tr><th scope="col">App</th><th scope="col">Slug</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+    {{range .Apps}}
+    <tr><td><strong>{{.Name}}</strong>{{if .Group}} <span class="hint">{{.Group}}</span>{{end}}{{if .Description}}<br><span class="hint">{{.Description}}</span>{{end}}</td>
+      <td><code>{{.Slug}}</code></td>
+      <td>{{if .ServiceID}}<a href="/admin/catalog/services/{{.ServiceID}}">Place<span class="visually-hidden"> {{.Name}}</span></a>
+        {{else}}<a href="{{newServiceURL .App}}">Add as service<span class="visually-hidden">: {{.Name}}</span></a>{{end}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="hint">Nothing to sort: every Authentik app Hearthport has seen is placed.</p>{{end}}
+  {{end}}
+</main>
+{{template "foot" .}}
+
+{{define "iconselect"}}<select name="{{.Name}}">
+  <option value="">None</option>
+  {{$v := .Value}}{{range .Icons}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}
+</select>{{end}}
+
+{{define "kindselect"}}<select name="kind">
+  {{$v := .Value}}{{range .Kinds}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>{{if eq . "request"}}Request{{else if eq . "consume"}}Use (watch, read, listen){{else}}Other{{end}}</option>{{end}}
+</select>{{end}}

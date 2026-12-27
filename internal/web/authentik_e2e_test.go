@@ -124,6 +124,36 @@ func (a *akAdmin) addToGroup(group string, userPK float64) {
 	a.must("POST", "/core/groups/"+r[0].(map[string]any)["pk"].(string)+"/add_user/", map[string]any{"pk": userPK})
 }
 
+// group returns a group's pk, creating the group if needed.
+func (a *akAdmin) group(name string) string {
+	a.t.Helper()
+	if r := a.results("/core/groups/?name=" + name); len(r) > 0 {
+		return r[0].(map[string]any)["pk"].(string)
+	}
+	return a.must("POST", "/core/groups/", map[string]any{"name": name})["pk"].(string)
+}
+
+func (a *akAdmin) removeFromGroup(group string, userPK float64) {
+	a.t.Helper()
+	a.must("POST", "/core/groups/"+a.group(group)+"/remove_user/", map[string]any{"pk": userPK})
+}
+
+// appForGroup creates an application with a launch URL that only members
+// of group may access.
+func (a *akAdmin) appForGroup(slug, group string) {
+	a.t.Helper()
+	var pk string
+	if r := a.results("/core/applications/?slug=" + slug); len(r) > 0 {
+		pk = r[0].(map[string]any)["pk"].(string)
+	} else {
+		pk = a.must("POST", "/core/applications/", map[string]any{"name": "E2E " + slug, "slug": slug,
+			"meta_launch_url": "https://" + slug + ".example.test/"})["pk"].(string)
+	}
+	if len(a.results("/policies/bindings/?target="+pk)) == 0 {
+		a.must("POST", "/policies/bindings/", map[string]any{"target": pk, "group": a.group(group), "order": 0, "enabled": true})
+	}
+}
+
 // akBrowser plays a browser through Authentik's flows using the flow
 // executor API, the way Authentik's own web interface does.
 type akBrowser struct {
@@ -289,7 +319,8 @@ func TestAuthentikE2E(t *testing.T) {
 	userPK := ak.user("e2e-user")
 	ak.user("e2e-outsider")
 
-	h := newHarness(t, nil)
+	// Re-check access on every page, so revocation shows at once.
+	h := newHarness(t, map[string]string{"HEARTHPORT_APP_CACHE_TTL": "1ms"})
 	h.withBaseURL()
 	*h.outbound = http.Client{Timeout: 30 * time.Second}
 	admin := h.adminClient()
@@ -400,4 +431,44 @@ func TestAuthentikE2E(t *testing.T) {
 	expect(t, h.do(admin, "POST", "/admin/auth/confirm", url.Values{"csrf": {tok}}), http.StatusSeeOther, "/admin/auth?done=confirmed")
 	ub2 := newBrowser(h, akURL, "e2e-user")
 	expect(t, ub2.signIn(ub2.c, h.do(ub2.c, "GET", "/auth/oidc/start", nil)).resp, http.StatusSeeOther, "/")
+
+	// Per-user app lists (§5): an app bound to a group shows only for its
+	// members. e2e-user isn't in e2e-viewers, e2e-admin is.
+	adminPK := ak.user("e2e-admin")
+	ak.group("e2e-viewers")
+	ak.addToGroup("e2e-viewers", adminPK)
+	ak.appForGroup("e2e-viewers-app", "e2e-viewers")
+	ub3 := newBrowser(h, akURL, "e2e-user")
+	expect(t, ub3.signIn(ub3.c, h.do(ub3.c, "GET", "/auth/oidc/start", nil)).resp, http.StatusSeeOther, "/")
+	if p := h.do(admin, "GET", "/admin/catalog/unplaced", nil); strings.Contains(p.body, "e2e-viewers-app") {
+		t.Fatalf("an app e2e-user can't access came from their list:\n%s", truncate(p.body, 6000))
+	}
+	out = ab.signIn(admin, h.do(admin, "GET", "/auth/oidc/start?return_to=%2Fadmin%2Fcatalog%2Funplaced", nil))
+	expect(t, out.resp, http.StatusSeeOther, "/admin/catalog/unplaced")
+	if p := h.do(admin, "GET", "/admin/catalog/unplaced", nil); !strings.Contains(p.body, "e2e-viewers-app") {
+		t.Fatalf("e2e-admin's app list lacks the app bound to their group:\n%s", truncate(p.body, 6000))
+	}
+
+	// Revocation (§4.5): removing e2e-user from hearthport-users ends their
+	// session on the next page. Authentik may take a moment to drop its
+	// policy cache, so allow a few tries.
+	ak.removeFromGroup(authentik.GroupUsers, userPK)
+	revoked := false
+	for i := 0; i < 20 && !revoked; i++ {
+		r := h.do(ub3.c, "GET", "/", nil)
+		switch {
+		case r.status == http.StatusSeeOther && r.location == "/login?revoked=1":
+			revoked = true
+		case r.status == http.StatusOK:
+			time.Sleep(time.Second)
+		default:
+			t.Fatalf("after removing access: %d %s", r.status, r.location)
+		}
+	}
+	if !revoked {
+		t.Fatal("e2e-user kept their session after losing access")
+	}
+	expect(t, h.do(ub3.c, "GET", "/", nil), http.StatusSeeOther, "/login")
+	// The admin, still in hearthport-admins, keeps theirs.
+	expect(t, h.do(admin, "GET", "/admin", nil), http.StatusOK, "")
 }

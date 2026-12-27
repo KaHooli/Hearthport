@@ -117,3 +117,99 @@ SELECT * FROM uploads WHERE id = sqlc.arg(id);
 
 -- name: DeleteUpload :exec
 DELETE FROM uploads WHERE id = sqlc.arg(id);
+
+-- name: ListServices :many
+SELECT * FROM services ORDER BY name, id;
+
+-- name: ListServiceGroups :many
+SELECT * FROM service_groups ORDER BY service_id, group_name;
+
+-- name: ListAppLinks :many
+SELECT * FROM service_app_links ORDER BY service_id, sort_order, id;
+
+-- name: ListCategories :many
+SELECT * FROM categories ORDER BY sort_order, id;
+
+-- name: ListSections :many
+SELECT * FROM sections ORDER BY category_id, sort_order, id;
+
+-- name: ListPlacements :many
+SELECT * FROM placements ORDER BY section_id, sort_order, service_id;
+
+-- name: InsertService :one
+INSERT INTO services (source, ak_slug, name, url, icon, icon_upload_id, description, instructions_md,
+    new_tab, visibility, enabled, created_at, updated_at)
+VALUES (sqlc.arg(source), sqlc.narg(ak_slug), sqlc.arg(name), sqlc.arg(url), sqlc.arg(icon),
+    sqlc.narg(icon_upload_id), sqlc.arg(description), sqlc.arg(instructions_md), sqlc.arg(new_tab),
+    sqlc.arg(visibility), sqlc.arg(enabled), sqlc.arg(now), sqlc.arg(now))
+RETURNING id;
+
+-- name: UpdateService :execrows
+UPDATE services SET source = sqlc.arg(source), ak_slug = sqlc.narg(ak_slug), name = sqlc.arg(name),
+    url = sqlc.arg(url), icon = sqlc.arg(icon), icon_upload_id = sqlc.narg(icon_upload_id),
+    description = sqlc.arg(description), instructions_md = sqlc.arg(instructions_md),
+    new_tab = sqlc.arg(new_tab), visibility = sqlc.arg(visibility), enabled = sqlc.arg(enabled),
+    updated_at = sqlc.arg(now)
+WHERE id = sqlc.arg(id);
+
+-- name: DeleteService :execrows
+DELETE FROM services WHERE id = sqlc.arg(id);
+
+-- name: DeleteServiceGroups :exec
+DELETE FROM service_groups WHERE service_id = sqlc.arg(service_id);
+
+-- name: InsertServiceGroup :exec
+INSERT INTO service_groups (service_id, group_name) VALUES (sqlc.arg(service_id), sqlc.arg(group_name));
+
+-- name: DeleteAppLinks :exec
+DELETE FROM service_app_links WHERE service_id = sqlc.arg(service_id);
+
+-- name: InsertAppLink :exec
+INSERT INTO service_app_links (service_id, platform, url, sort_order)
+VALUES (sqlc.arg(service_id), sqlc.arg(platform), sqlc.arg(url), sqlc.arg(sort_order));
+
+-- name: DeleteServicePlacements :exec
+DELETE FROM placements WHERE service_id = sqlc.arg(service_id);
+
+-- name: InsertPlacement :exec
+INSERT INTO placements (section_id, service_id, note_md, sort_order)
+VALUES (sqlc.arg(section_id), sqlc.arg(service_id), sqlc.arg(note_md), sqlc.arg(sort_order));
+
+-- name: SetPlacementOrder :exec
+UPDATE placements SET sort_order = sqlc.arg(sort_order)
+WHERE section_id = sqlc.arg(section_id) AND service_id = sqlc.arg(service_id);
+
+-- name: CountCategories :one
+SELECT COUNT(*) FROM categories;
+
+-- name: InsertCategory :one
+INSERT INTO categories (slug, name, icon, intro_md, sort_order)
+VALUES (sqlc.arg(slug), sqlc.arg(name), sqlc.arg(icon), sqlc.arg(intro_md),
+    (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories))
+RETURNING id;
+
+-- name: UpdateCategory :execrows
+UPDATE categories SET slug = sqlc.arg(slug), name = sqlc.arg(name), icon = sqlc.arg(icon),
+    intro_md = sqlc.arg(intro_md)
+WHERE id = sqlc.arg(id);
+
+-- name: DeleteCategory :execrows
+DELETE FROM categories WHERE id = sqlc.arg(id);
+
+-- name: SetCategoryOrder :exec
+UPDATE categories SET sort_order = sqlc.arg(sort_order) WHERE id = sqlc.arg(id);
+
+-- name: InsertSection :one
+INSERT INTO sections (category_id, title, kind, sort_order)
+VALUES (sqlc.arg(category_id), sqlc.arg(title), sqlc.arg(kind),
+    (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM sections WHERE category_id = sqlc.arg(category_id)))
+RETURNING id;
+
+-- name: UpdateSection :execrows
+UPDATE sections SET title = sqlc.arg(title), kind = sqlc.arg(kind) WHERE id = sqlc.arg(id);
+
+-- name: DeleteSection :execrows
+DELETE FROM sections WHERE id = sqlc.arg(id);
+
+-- name: SetSectionOrder :exec
+UPDATE sections SET sort_order = sqlc.arg(sort_order) WHERE id = sqlc.arg(id);

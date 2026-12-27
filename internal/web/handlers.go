@@ -46,8 +46,11 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := map[string]any{"Title": "Sign in", "Methods": m, "ReturnTo": safeReturnTo(r.URL.Query().Get("return_to"))}
-	if r.URL.Query().Get("signed_out") == "1" {
+	switch {
+	case r.URL.Query().Get("signed_out") == "1":
 		data["Notice"] = "You have signed out."
+	case r.URL.Query().Get("revoked") == "1":
+		data["Notice"] = "You were signed out because your access to Hearthport was removed."
 	}
 	s.render(w, r, http.StatusOK, "login", data)
 }
@@ -138,6 +141,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		s.Log.Error("deleting session", "err", err)
 	}
 	if sess != nil {
+		s.Discovery.Forget(sess.Subject)
 		s.auditLog(r, actor(sess), "logout", nil)
 	}
 	// Clear-Site-Data keeps nothing personal on a shared device (§5.4).

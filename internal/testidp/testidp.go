@@ -60,6 +60,12 @@ type IdP struct {
 	// LegacyApps makes it answer like Authentik before 2026.11: the per-user
 	// list is the plain list with for_user, and @accessible is a 403.
 	LegacyApps bool
+	// AppFields adds or overrides fields of an app in per-user lists, by
+	// slug (meta_hide, meta_icon, launch_url, name, ...).
+	AppFields map[string]map[string]any
+	// AppsDown makes per-user app lists answer 503, as when Authentik is
+	// unreachable.
+	AppsDown bool
 	// Hits counts requests per path.
 	Hits map[string]int
 	// LastEndSession is the query of the last end-session request.
@@ -326,6 +332,13 @@ func (i *IdP) apps(w http.ResponseWriter, r *http.Request) {
 	legacy := i.LegacyApps
 	i.mu.Unlock()
 	accessible := strings.HasSuffix(r.URL.Path, "/@accessible/")
+	i.mu.Lock()
+	down := i.AppsDown
+	i.mu.Unlock()
+	if down && q.Get("for_user") != "" {
+		writeJSON(w, 503, map[string]string{"detail": "unavailable"})
+		return
+	}
 	switch {
 	case accessible && legacy:
 		// Authentik before 2026.11 reads @accessible as an app slug; the RBAC
@@ -353,6 +366,16 @@ func (i *IdP) apps(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	size, empty := i.PageSize, i.EmptyFirstPage
+	var all []any
+	if u != nil {
+		for _, s := range u.Apps {
+			app := map[string]any{"pk": s, "slug": s, "name": s, "launch_url": "https://" + s + ".example"}
+			for k, v := range i.AppFields[s] {
+				app[k] = v
+			}
+			all = append(all, app)
+		}
+	}
 	i.mu.Unlock()
 	if u == nil {
 		writeJSON(w, 400, map[string]string{"for_user": "User not found"})
@@ -368,11 +391,31 @@ func (i *IdP) apps(w http.ResponseWriter, r *http.Request) {
 	if pageNum < 1 {
 		pageNum = 1
 	}
-	var all []any
-	for _, s := range u.Apps {
-		all = append(all, map[string]any{"pk": s, "slug": s, "name": s, "launch_url": "https://" + s + ".example"})
-	}
 	writeJSON(w, 200, paginate(all, pageNum, size, empty))
+}
+
+// SetApps replaces a user's accessible apps.
+func (i *IdP) SetApps(username string, apps ...string) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.users[username].Apps = apps
+}
+
+// SetAppsDown makes per-user app lists fail (true) or work again.
+func (i *IdP) SetAppsDown(down bool) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.AppsDown = down
+}
+
+// SetAppFields sets extra fields for an app in per-user lists.
+func (i *IdP) SetAppFields(slug string, fields map[string]any) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.AppFields == nil {
+		i.AppFields = map[string]map[string]any{}
+	}
+	i.AppFields[slug] = fields
 }
 
 func (i *IdP) me(w http.ResponseWriter, r *http.Request) {

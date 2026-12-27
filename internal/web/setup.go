@@ -10,6 +10,7 @@ import (
 
 	"github.com/kahooli/hearthport/internal/auth"
 	"github.com/kahooli/hearthport/internal/authentik"
+	"github.com/kahooli/hearthport/internal/catalog"
 	"github.com/kahooli/hearthport/internal/crypto"
 	"github.com/kahooli/hearthport/internal/store"
 )
@@ -90,7 +91,7 @@ func (s *Server) runSetup(w http.ResponseWriter, r *http.Request) {
 	case s.Config.BaseURL == nil:
 		fail(http.StatusConflict, "Set HEARTHPORT_BASE_URL first; the provider's redirect URI depends on it.")
 		return
-	case !validHTTPURL(f.AKURL):
+	case !catalog.ValidURL(f.AKURL):
 		fail(http.StatusUnprocessableEntity, "Enter Authentik's address, starting with https:// (or http://).")
 		return
 	case token == "":
@@ -152,7 +153,7 @@ func (s *Server) downloadBlueprint(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusConflict, "Set HEARTHPORT_BASE_URL first; the provider's redirect URI depends on it.")
 		return
 	}
-	if !validHTTPURL(f.AKURL) {
+	if !catalog.ValidURL(f.AKURL) {
 		fail(http.StatusUnprocessableEntity, "Enter Authentik's address, starting with https:// (or http://).")
 		return
 	}

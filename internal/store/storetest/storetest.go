@@ -31,6 +31,9 @@ func Run(t *testing.T, open Opener) {
 		"OIDCLifecycle":          testOIDCLifecycle,
 		"Users":                  testUsers,
 		"Uploads":                testUploads,
+		"Catalog":                testCatalog,
+		"CatalogConflicts":       testCatalogConflicts,
+		"StarterTemplate":        testStarterTemplate,
 	}
 	for name, fn := range tests {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
