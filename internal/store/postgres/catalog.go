@@ -151,7 +151,7 @@ func (s *Store) SaveService(ctx context.Context, svc store.Service, placements [
 			return err
 		}
 		for i, l := range svc.AppLinks {
-			if err := q.InsertAppLink(ctx, db.InsertAppLinkParams{ServiceID: id, Platform: l.Platform, Url: l.URL, SortOrder: int32(i)}); err != nil {
+			if err := q.InsertAppLink(ctx, db.InsertAppLinkParams{ServiceID: id, Platform: l.Platform, Url: l.URL, SortOrder: i32(i)}); err != nil {
 				return err
 			}
 		}
@@ -243,7 +243,7 @@ func (s *Store) DeleteSection(ctx context.Context, id int64, audit store.AuditEn
 func (s *Store) ReorderCategories(ctx context.Context, ids []int64, audit store.AuditEntry) error {
 	return s.tx(ctx, func(q *db.Queries) error {
 		for i, id := range ids {
-			if err := q.SetCategoryOrder(ctx, db.SetCategoryOrderParams{SortOrder: int32(i + 1), ID: id}); err != nil {
+			if err := q.SetCategoryOrder(ctx, db.SetCategoryOrderParams{SortOrder: i32(i + 1), ID: id}); err != nil {
 				return err
 			}
 		}
@@ -254,7 +254,7 @@ func (s *Store) ReorderCategories(ctx context.Context, ids []int64, audit store.
 func (s *Store) ReorderSections(ctx context.Context, ids []int64, audit store.AuditEntry) error {
 	return s.tx(ctx, func(q *db.Queries) error {
 		for i, id := range ids {
-			if err := q.SetSectionOrder(ctx, db.SetSectionOrderParams{SortOrder: int32(i + 1), ID: id}); err != nil {
+			if err := q.SetSectionOrder(ctx, db.SetSectionOrderParams{SortOrder: i32(i + 1), ID: id}); err != nil {
 				return err
 			}
 		}
@@ -265,7 +265,7 @@ func (s *Store) ReorderSections(ctx context.Context, ids []int64, audit store.Au
 func (s *Store) ReorderPlacements(ctx context.Context, sectionID int64, serviceIDs []int64, audit store.AuditEntry) error {
 	return s.tx(ctx, func(q *db.Queries) error {
 		for i, id := range serviceIDs {
-			if err := q.SetPlacementOrder(ctx, db.SetPlacementOrderParams{SortOrder: int32(i + 1), SectionID: sectionID, ServiceID: id}); err != nil {
+			if err := q.SetPlacementOrder(ctx, db.SetPlacementOrderParams{SortOrder: i32(i + 1), SectionID: sectionID, ServiceID: id}); err != nil {
 				return err
 			}
 		}
